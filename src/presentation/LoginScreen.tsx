@@ -1,12 +1,12 @@
 import { useCallback, useState, type FormEvent } from "react";
-import { Cpu, LockKeyhole, UserRound } from "lucide-react";
+import { Cpu, Gamepad2, LockKeyhole, UserRound } from "lucide-react";
 import type { PlayerGateway } from "../application/playerGateway";
 import type { Player } from "../domain/types";
 import { TurnstileWidget } from "./TurnstileWidget";
 
-type Props = { gateway: PlayerGateway; isOnline: boolean; captchaSiteKey?: string; onLoggedIn: (player: Player, created: boolean) => void };
+type Props = { gateway: PlayerGateway; isOnline: boolean; captchaSiteKey?: string; onLoggedIn: (player: Player, created: boolean) => void; onGuest: () => void };
 
-export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: Props) {
+export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn, onGuest }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [message, setMessage] = useState("");
@@ -63,6 +63,8 @@ export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: P
         {showRobotCheck && !isOnline && <label className="robot-check"><input type="checkbox" checked={robotVerified} onChange={(event) => setRobotVerified(event.target.checked)} /><span className="robot-box">✓</span><span><strong>로봇이 아닙니다</strong><small>HTML 체험 모드 확인</small></span></label>}
         {message && <p className="error-message">{message}</p>}
         <button className="primary-button" disabled={loading}>{loading ? "접속 중..." : "CPU 접속하기"}</button>
+        <div className="login-divider"><span>또는</span></div>
+        <button type="button" className="guest-button" onClick={onGuest}><Gamepad2 size={18} /> 게스트로 바로 체험하기<small>가입과 로봇 확인 없이 즉시 시작</small></button>
         <p className="login-note">아이디와 비밀번호 찾기 기능은 제공되지 않습니다.</p>
       </form>
     </section>

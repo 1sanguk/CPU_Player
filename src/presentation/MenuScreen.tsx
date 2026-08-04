@@ -5,7 +5,7 @@ import { getNextLevelCoins, getPlayerLevel } from "../domain/progression";
 import { AvatarArt } from "./AvatarArt";
 
 type MenuTarget = "game" | "shop" | "ranking" | "achievements" | "settings" | "exit";
-type Props = { player: Player; onNavigate: (target: MenuTarget) => void; onAvatarClick: () => void; onHelp: () => void };
+type Props = { player: Player; isGuest: boolean; demoMode: boolean; onDemoModeChange: (enabled: boolean) => void; onStartGame: () => void; onNavigate: (target: MenuTarget) => void; onAvatarClick: () => void; onHelp: () => void };
 
 const menuItems = [
   { id: "game", number: "01", title: "게임 시작", description: "5분 동안 CPU를 지켜내세요", icon: Gamepad2, primary: true },
@@ -16,7 +16,7 @@ const menuItems = [
   { id: "exit", number: "06", title: "종료", description: "게임에서 나가기", icon: LogOut },
 ] as const;
 
-export function MenuScreen({ player, onNavigate, onAvatarClick, onHelp }: Props) {
+export function MenuScreen({ player, isGuest, demoMode, onDemoModeChange, onStartGame, onNavigate, onAvatarClick, onHelp }: Props) {
   const level = getPlayerLevel(player.lifetimeCoins);
   const nextLevelCoins = getNextLevelCoins(level);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -29,18 +29,18 @@ export function MenuScreen({ player, onNavigate, onAvatarClick, onHelp }: Props)
         setSelectedIndex((current) => (current + (event.key === "ArrowDown" ? 1 : -1) + menuItems.length) % menuItems.length);
       } else if (event.key === "Enter") {
         event.preventDefault();
-        onNavigate(menuItems[selectedIndex].id);
+        if (menuItems[selectedIndex].id === "game") onStartGame(); else onNavigate(menuItems[selectedIndex].id);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onNavigate, selectedIndex]);
+  }, [onNavigate, onStartGame, selectedIndex]);
   useEffect(() => buttonRefs.current[selectedIndex]?.focus(), [selectedIndex]);
   return (
     <section className="menu-layout">
       <header className="menu-header">
         <div><p className="eyebrow">CPU PLAYER</p><h1>CONTROL <span>CENTER</span></h1></div>
-        <div className="player-summary panel"><button className="avatar avatar-button" onClick={onAvatarClick} aria-label="아바타 변경" title="아바타 변경"><AvatarArt avatarId={player.equippedAvatar} label={`${player.username} 아바타`} size={42} /></button><div><small>Lv.{level} 플레이어</small><strong>{player.username}</strong></div><div className="summary-divider" /><div><small>최고 점수</small><strong>{player.highScore.toLocaleString()}</strong></div><div><small>보유 코인</small><strong className="coin">● {player.coins.toLocaleString()}</strong><small>{nextLevelCoins ? `다음 레벨까지 ${(nextLevelCoins - player.lifetimeCoins).toLocaleString()}` : "최고 레벨"}</small></div></div>
+        <div className="player-summary panel"><button className="avatar avatar-button" onClick={onAvatarClick} aria-label="아바타 변경" title="아바타 변경"><AvatarArt avatarId={player.equippedAvatar} label={`${player.username} 아바타`} size={42} /></button><div><small>{isGuest ? "저장되지 않는 체험 계정" : `Lv.${level} 플레이어`}</small><strong>{player.username}</strong></div><div className="summary-divider" /><div><small>최고 점수</small><strong>{player.highScore.toLocaleString()}</strong></div><div><small>보유 코인</small><strong className="coin">● {player.coins.toLocaleString()}</strong><small>{isGuest ? "로그아웃하면 초기화" : nextLevelCoins ? `다음 레벨까지 ${(nextLevelCoins - player.lifetimeCoins).toLocaleString()}` : "최고 레벨"}</small></div></div>
       </header>
 
       <div className="menu-content">
@@ -48,7 +48,8 @@ export function MenuScreen({ player, onNavigate, onAvatarClick, onHelp }: Props)
           {menuItems.map((item, index) => {
             const Icon = item.icon;
             const hasNewAchievements = item.id === "achievements" && newAchievementCount > 0;
-            return <button ref={(element) => { buttonRefs.current[index] = element; }} key={item.id} className={`menu-item ${item.id === "game" ? "primary" : ""} ${selectedIndex === index ? "keyboard-selected" : ""} ${hasNewAchievements ? "has-new" : ""}`} onFocus={() => setSelectedIndex(index)} onClick={() => onNavigate(item.id)}><span className="menu-number">{item.number}</span><span className="menu-icon"><Icon /></span><span className="menu-text"><strong>{item.title} {hasNewAchievements && <b className="menu-new-badge">NEW {newAchievementCount}</b>}</strong><small>{item.description}</small></span><span className="menu-arrow">→</span></button>;
+            const menuButton = <button ref={(element) => { buttonRefs.current[index] = element; }} className={`menu-item ${item.id === "game" ? "primary" : ""} ${selectedIndex === index ? "keyboard-selected" : ""} ${hasNewAchievements ? "has-new" : ""}`} onFocus={() => setSelectedIndex(index)} onClick={() => item.id === "game" ? onStartGame() : onNavigate(item.id)}><span className="menu-number">{item.number}</span><span className="menu-icon"><Icon /></span><span className="menu-text"><strong>{item.title} {hasNewAchievements && <b className="menu-new-badge">NEW {newAchievementCount}</b>}</strong><small>{item.id === "game" && demoMode ? "90초 핵심 체험 · 기록 미반영" : item.description}</small></span><span className="menu-arrow">→</span></button>;
+            return item.id === "game" ? <div className="game-launch-row" key={item.id}>{menuButton}<button className={`demo-toggle ${demoMode ? "on" : ""}`} role="switch" aria-checked={demoMode} onClick={() => onDemoModeChange(!demoMode)}><span><strong>90초 데모</strong><small>점수·코인·레벨·업적 미반영</small></span><i /></button></div> : <div key={item.id}>{menuButton}</div>;
           })}
         </nav>
 

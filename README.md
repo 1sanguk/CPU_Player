@@ -1,6 +1,6 @@
 # CPU Player
 
-Codex와 함께 기획하고 만들어본 웹게임입니다.
+게임의 아이디어와 전체 설계는 제작자가 직접 맡고, Codex와 함께 구현하고 완성한 웹게임입니다.
 
 🎮 **바로 플레이하기:** [https://1sanguk.github.io/CPU_Player/](https://1sanguk.github.io/CPU_Player/)
 
@@ -9,6 +9,8 @@ Codex와 함께 기획하고 만들어본 웹게임입니다.
 > 당신은 CPU입니다. 밀려오는 작업을 처리 칸에 배치하고, 시스템이 멈추기 전에 최대한 많은 일을 끝내세요.
 
 CPU Player는 작업의 처리 순서와 CPU 온도를 직접 관리하는 5분 웹 전략 게임입니다. 짧은 작업을 빠르게 끝낼지, 중요한 작업의 보너스를 노릴지, 위험한 상황에 대비해 처리 칸을 비워둘지 계속 판단해야 합니다.
+
+Codex와 함께 게임을 만든 과정은 [Codex Collaboration](basicdata/CODEX_COLLABORATION.md), 서비스 확장 계획은 [Release Potential](basicdata/RELEASE_POTENTIAL.md)에서 확인할 수 있습니다.
 
 ---
 

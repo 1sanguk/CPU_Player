@@ -30,6 +30,7 @@ export type WorkerSlot = {
 
 export type GameState = {
   status: GameStatus;
+  gameDurationMs: number;
   remainingGameMs: number;
   nextJobInMs: number;
   waitingJobs: Job[];

@@ -24,8 +24,7 @@ supabase/.temp/
 # Database scripts kept only on the local machine
 *.sql
 
-# Internal planning documents
-basicdata/
+# Local agent instructions
 AGENTS.md
 
 # Logs and temporary files

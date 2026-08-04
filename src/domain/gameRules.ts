@@ -12,11 +12,12 @@ import type { GameModifiers } from "./types";
 import { defaultGameModifiers } from "./progression";
 import { chooseStageEvent, eventCopy, getStageDesign } from "./stageDesign";
 
-export const createInitialGameState = (modifiers: GameModifiers = defaultGameModifiers): GameState => {
+export const createInitialGameState = (modifiers: GameModifiers = defaultGameModifiers, gameDurationMs = GAME_DURATION_MS): GameState => {
   const stage = getStageDesign(modifiers.level);
   return ({
   status: "playing",
-  remainingGameMs: GAME_DURATION_MS,
+  gameDurationMs,
+  remainingGameMs: gameDurationMs,
   nextJobInMs: 2_500 * modifiers.arrivalIntervalMultiplier,
   waitingJobs: [createJob(0, Math.random, modifiers.jobDurationMultiplier, modifiers.bonusTimeMultiplier, modifiers.level), createJob(0, Math.random, modifiers.jobDurationMultiplier, modifiers.bonusTimeMultiplier, modifiers.level), createJob(0, Math.random, modifiers.jobDurationMultiplier, modifiers.bonusTimeMultiplier, modifiers.level)],
   workers: Array.from({ length: WORKER_COUNT }, (_, id) => ({ id, job: null })),
@@ -29,7 +30,7 @@ export const createInitialGameState = (modifiers: GameModifiers = defaultGameMod
   maxTemperature: 42,
   activeEvent: null,
   eventRemainingMs: 0,
-  nextEventInMs: stage.eventIntervalMs,
+  nextEventInMs: gameDurationMs < GAME_DURATION_MS ? 42_000 : stage.eventIntervalMs,
   skillCooldowns: {},
   message: "작업을 선택한 뒤 빈 처리 칸을 누르세요.",
   modifiers,
@@ -67,7 +68,8 @@ export const tickGame = (state: GameState, elapsedMs: number): GameState => {
   if (state.status !== "playing") return state;
 
   const remainingGameMs = Math.max(0, state.remainingGameMs - elapsedMs);
-  const elapsedGameMs = GAME_DURATION_MS - remainingGameMs;
+  const elapsedGameMs = state.gameDurationMs - remainingGameMs;
+  const designElapsedMs = elapsedGameMs * (GAME_DURATION_MS / state.gameDurationMs);
   const stage = getStageDesign(state.modifiers.level);
   let activeEvent = state.activeEvent;
   let eventRemainingMs = Math.max(0, state.eventRemainingMs - elapsedMs);
@@ -95,7 +97,7 @@ export const tickGame = (state: GameState, elapsedMs: number): GameState => {
   }
   if (nextJobInMs <= 0) {
     waitingJobs = [...waitingJobs, createJob(elapsedGameMs, Math.random, state.modifiers.jobDurationMultiplier, state.modifiers.bonusTimeMultiplier, state.modifiers.level)];
-    nextJobInMs = getJobArrivalIntervalMs(elapsedGameMs) * state.modifiers.arrivalIntervalMultiplier * stage.specialArrivalMultiplier;
+    nextJobInMs = getJobArrivalIntervalMs(designElapsedMs) * state.modifiers.arrivalIntervalMultiplier * stage.specialArrivalMultiplier;
   }
 
   const queueLimit = activeEvent === "memoryPressure" ? 16 : GAME_OVER_JOB_COUNT - 1;
