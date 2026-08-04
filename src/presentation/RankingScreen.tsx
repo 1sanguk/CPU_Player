@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Crown, Medal } from "lucide-react";
 import type { PlayerGateway } from "../application/playerGateway";
 import type { Player, RankingEntry } from "../domain/types";
+import { AvatarArt } from "./AvatarArt";
 
 type Props = { gateway: PlayerGateway; player: Player; onBack: () => void };
 
@@ -13,10 +14,10 @@ export function RankingScreen({ gateway, player, onBack }: Props) {
     <section className="sub-screen">
       <header className="sub-header"><button className="icon-button" onClick={onBack}><ArrowLeft /></button><div><p className="eyebrow">GLOBAL RECORDS</p><h1>TOP 10 <span>랭킹</span></h1></div></header>
       <div className="ranking-layout">
-        <div className="ranking-hero panel"><Crown size={44} /><p>나의 최고 점수</p><strong>{player.highScore.toLocaleString()}</strong><span>{player.username}</span></div>
+        <div className="ranking-hero panel"><AvatarArt avatarId={player.equippedAvatar} label={`${player.username} 아바타`} size={82} /><Crown size={32} /><p>나의 최고 점수</p><strong>{player.highScore.toLocaleString()}</strong><span>{player.username}</span></div>
         <div className="ranking-list panel">
           {ranking.length === 0 && <div className="empty-state">첫 기록의 주인공이 되어 보세요.</div>}
-          {ranking.map((entry, index) => <div className={`ranking-row ${entry.id === player.id ? "mine" : ""}`} key={entry.id}><span className="rank-number">{index < 3 ? <Medal /> : index + 1}</span><span className="rank-name">{entry.username}{entry.id === player.id && <small>나</small>}</span><strong>{entry.highScore.toLocaleString()}</strong></div>)}
+          {ranking.map((entry, index) => <div className={`ranking-row ${entry.id === player.id ? "mine" : ""}`} key={entry.id}><span className="rank-number">{index < 3 ? <Medal /> : index + 1}</span><span className="rank-name"><AvatarArt avatarId={entry.equippedAvatar} label={`${entry.username} 아바타`} size={34} />{entry.username}{entry.id === player.id && <small>나</small>}</span><strong>{entry.highScore.toLocaleString()}</strong></div>)}
         </div>
       </div>
     </section>

@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleHelp, Crown, Gamepad2, LogOut, Settings, ShoppingBag, Trophy } from "lucide-react";
+import { Award, CircleHelp, Crown, Gamepad2, LogOut, Settings, ShoppingBag, Trophy } from "lucide-react";
 import type { Player } from "../domain/types";
 import { getNextLevelCoins, getPlayerLevel } from "../domain/progression";
+import { AvatarArt } from "./AvatarArt";
 
-type MenuTarget = "game" | "shop" | "ranking" | "settings" | "exit";
-type Props = { player: Player; onNavigate: (target: MenuTarget) => void; onHelp: () => void };
+type MenuTarget = "game" | "shop" | "ranking" | "achievements" | "settings" | "exit";
+type Props = { player: Player; onNavigate: (target: MenuTarget) => void; onAvatarClick: () => void; onHelp: () => void };
 
 const menuItems = [
   { id: "game", number: "01", title: "게임 시작", description: "5분 동안 CPU를 지켜내세요", icon: Gamepad2, primary: true },
   { id: "shop", number: "02", title: "상점", description: "새로운 시스템 테마", icon: ShoppingBag },
   { id: "ranking", number: "03", title: "랭킹", description: "최고의 CPU 플레이어", icon: Trophy },
-  { id: "settings", number: "04", title: "설정", description: "소리와 화면 효과", icon: Settings },
-  { id: "exit", number: "05", title: "종료", description: "게임에서 나가기", icon: LogOut },
+  { id: "achievements", number: "04", title: "업적", description: "150개의 시스템 기록", icon: Award },
+  { id: "settings", number: "05", title: "설정", description: "소리와 화면 효과", icon: Settings },
+  { id: "exit", number: "06", title: "종료", description: "게임에서 나가기", icon: LogOut },
 ] as const;
 
-export function MenuScreen({ player, onNavigate, onHelp }: Props) {
+export function MenuScreen({ player, onNavigate, onAvatarClick, onHelp }: Props) {
   const level = getPlayerLevel(player.lifetimeCoins);
   const nextLevelCoins = getNextLevelCoins(level);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const newAchievementCount = player.achievementIds.filter((id) => !player.seenAchievementIds.includes(id)).length;
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -37,14 +40,15 @@ export function MenuScreen({ player, onNavigate, onHelp }: Props) {
     <section className="menu-layout">
       <header className="menu-header">
         <div><p className="eyebrow">CPU PLAYER</p><h1>CONTROL <span>CENTER</span></h1></div>
-        <div className="player-summary panel"><div className="avatar">{level}</div><div><small>Lv.{level} 플레이어</small><strong>{player.username}</strong></div><div className="summary-divider" /><div><small>최고 점수</small><strong>{player.highScore.toLocaleString()}</strong></div><div><small>보유 코인</small><strong className="coin">● {player.coins.toLocaleString()}</strong><small>{nextLevelCoins ? `다음 레벨까지 ${(nextLevelCoins - player.lifetimeCoins).toLocaleString()}` : "최고 레벨"}</small></div></div>
+        <div className="player-summary panel"><button className="avatar avatar-button" onClick={onAvatarClick} aria-label="아바타 변경" title="아바타 변경"><AvatarArt avatarId={player.equippedAvatar} label={`${player.username} 아바타`} size={42} /></button><div><small>Lv.{level} 플레이어</small><strong>{player.username}</strong></div><div className="summary-divider" /><div><small>최고 점수</small><strong>{player.highScore.toLocaleString()}</strong></div><div><small>보유 코인</small><strong className="coin">● {player.coins.toLocaleString()}</strong><small>{nextLevelCoins ? `다음 레벨까지 ${(nextLevelCoins - player.lifetimeCoins).toLocaleString()}` : "최고 레벨"}</small></div></div>
       </header>
 
       <div className="menu-content">
         <nav className="menu-list" aria-label="메인 메뉴">
           {menuItems.map((item, index) => {
             const Icon = item.icon;
-            return <button ref={(element) => { buttonRefs.current[index] = element; }} key={item.id} className={`menu-item ${item.id === "game" ? "primary" : ""} ${selectedIndex === index ? "keyboard-selected" : ""}`} onFocus={() => setSelectedIndex(index)} onClick={() => onNavigate(item.id)}><span className="menu-number">{item.number}</span><span className="menu-icon"><Icon /></span><span className="menu-text"><strong>{item.title}</strong><small>{item.description}</small></span><span className="menu-arrow">→</span></button>;
+            const hasNewAchievements = item.id === "achievements" && newAchievementCount > 0;
+            return <button ref={(element) => { buttonRefs.current[index] = element; }} key={item.id} className={`menu-item ${item.id === "game" ? "primary" : ""} ${selectedIndex === index ? "keyboard-selected" : ""} ${hasNewAchievements ? "has-new" : ""}`} onFocus={() => setSelectedIndex(index)} onClick={() => onNavigate(item.id)}><span className="menu-number">{item.number}</span><span className="menu-icon"><Icon /></span><span className="menu-text"><strong>{item.title} {hasNewAchievements && <b className="menu-new-badge">NEW {newAchievementCount}</b>}</strong><small>{item.description}</small></span><span className="menu-arrow">→</span></button>;
           })}
         </nav>
 

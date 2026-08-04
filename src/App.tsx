@@ -8,8 +8,10 @@ import { RankingScreen } from "./presentation/RankingScreen";
 import { ShopScreen } from "./presentation/ShopScreen";
 import { SettingsScreen } from "./presentation/SettingsScreen";
 import { GameGuide } from "./presentation/GameGuide";
+import { AchievementsScreen } from "./presentation/AchievementsScreen";
+import { setAudioScene } from "./infrastructure/audioEngine";
 
-type Screen = "login" | "menu" | "game" | "ranking" | "shop" | "settings" | "exit";
+type Screen = "login" | "menu" | "game" | "ranking" | "achievements" | "shop" | "settings" | "exit";
 
 export default function App() {
   const connection = useMemo(createPlayerGateway, []);
@@ -17,12 +19,19 @@ export default function App() {
   const [player, setPlayer] = useState<Player | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [firstLoginGuide, setFirstLoginGuide] = useState(false);
+  const [shopInitialCategory, setShopInitialCategory] = useState<"cpu" | "avatar">("cpu");
+
+  useEffect(() => {
+    if (!player) return;
+    setAudioScene(screen === "game" ? "game" : screen === "exit" ? "silent" : "lobby", player.settings);
+  }, [player, screen]);
 
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.key !== "Escape") return;
+      if (screen === "game") return;
       if (showGuide) { event.preventDefault(); setShowGuide(false); setFirstLoginGuide(false); return; }
-      if (["shop", "ranking", "settings", "exit"].includes(screen)) { event.preventDefault(); setScreen("menu"); }
+      if (["shop", "ranking", "achievements", "settings", "exit"].includes(screen)) { event.preventDefault(); setScreen("menu"); }
     };
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
@@ -52,13 +61,14 @@ export default function App() {
           }}
         />
       )}
-      {screen === "menu" && player && <MenuScreen player={player} onNavigate={setScreen} onHelp={() => { setFirstLoginGuide(false); setShowGuide(true); }} />}
+      {screen === "menu" && player && <MenuScreen player={player} onNavigate={(target) => { if (target === "shop") setShopInitialCategory("cpu"); setScreen(target); }} onAvatarClick={() => { setShopInitialCategory("avatar"); setScreen("shop"); }} onHelp={() => { setFirstLoginGuide(false); setShowGuide(true); }} />}
       {screen === "game" && player && (
         <GameScreen gateway={connection.gateway} player={player} onPlayerChange={setPlayer} onExit={() => setScreen("menu")} />
       )}
       {screen === "ranking" && player && <RankingScreen gateway={connection.gateway} player={player} onBack={() => setScreen("menu")} />}
+      {screen === "achievements" && player && <AchievementsScreen gateway={connection.gateway} player={player} onPlayerChange={setPlayer} onBack={() => setScreen("menu")} />}
       {screen === "shop" && player && (
-        <ShopScreen gateway={connection.gateway} player={player} onPlayerChange={setPlayer} onBack={() => setScreen("menu")} />
+        <ShopScreen gateway={connection.gateway} player={player} onPlayerChange={setPlayer} onBack={() => setScreen("menu")} initialCategory={shopInitialCategory} />
       )}
       {screen === "settings" && player && (
         <SettingsScreen gateway={connection.gateway} player={player} onPlayerChange={setPlayer} onLogout={logout} onBack={() => setScreen("menu")} />

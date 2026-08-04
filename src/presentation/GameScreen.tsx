@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Pause, Play, RotateCcw } from "lucide-react";
+import { ArrowLeft, Music, Pause, Play, RotateCcw, Volume2, VolumeX } from "lucide-react";
 import type { PlayerGateway } from "../application/playerGateway";
 import { GAME_DURATION_MS, WAITING_JOB_LIMIT } from "../domain/config";
 import { activateCooling, activateSkill, assignJob, createInitialGameState, tickGame, togglePause, waitingStatus } from "../domain/gameRules";
@@ -8,6 +8,7 @@ import type { GameState, Player } from "../domain/types";
 import { GameDock } from "./GameDock";
 import { calculateEarnedCoins, createGameModifiers } from "../domain/progression";
 import { eventCopy, getStageDesign } from "../domain/stageDesign";
+import { playSfx, setAudioScene, setGameAudioIntensity } from "../infrastructure/audioEngine";
 
 type Props = {
   gateway: PlayerGateway;
@@ -28,8 +29,30 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
   const [showHelp, setShowHelp] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
+  const [skillEffect, setSkillEffect] = useState<{ id: string; label: string; key: number } | null>(null);
   const lastTick = useRef(performance.now());
+  const previousCompletedJobs = useRef(game.completedJobs);
+  const previousStatus = useRef(game.status);
+  const previousEvent = useRef(game.activeEvent);
   const stage = getStageDesign(game.modifiers.level);
+  const skillLabels: Record<string, string> = { cooling: "냉각 모드", "skill-overclock": "순간 가속", "skill-cleanup": "긴급 정리", "skill-shield": "입력 보호막", "skill-purge": "대기열 정화", "skill-freeze": "입력 동결", "skill-repair": "긴급 복구" };
+
+  useEffect(() => {
+    const elapsedRatio = (GAME_DURATION_MS - game.remainingGameMs) / GAME_DURATION_MS;
+    const queuePressure = game.waitingJobs.length / WAITING_JOB_LIMIT;
+    const heatPressure = Math.max(0, (game.temperature - 55) / 45);
+    setGameAudioIntensity(Math.max(elapsedRatio * .65, queuePressure, heatPressure, game.activeEvent ? .85 : 0));
+  }, [game.activeEvent, game.remainingGameMs, game.temperature, game.waitingJobs.length]);
+
+  useEffect(() => {
+    setAudioScene(game.status === "won" || game.status === "lost" ? "silent" : "game", player.settings);
+  }, [game.status, player.settings]);
+
+  useEffect(() => {
+    if (!skillEffect) return;
+    const timeout = window.setTimeout(() => setSkillEffect(null), 1_050);
+    return () => window.clearTimeout(timeout);
+  }, [skillEffect]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -45,8 +68,23 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
     if ((game.status !== "won" && game.status !== "lost") || saved) return;
     setSaved(true);
     const earnedCoins = calculateEarnedCoins(game.score, game.status === "won");
-    void gateway.saveGameResult(player, game.score, earnedCoins).then(onPlayerChange);
-  }, [game.status, game.score, gateway, onPlayerChange, player, saved]);
+    void gateway.saveGameResult(player, { score: game.score, earnedCoins, completedJobs: game.completedJobs, bonusJobs: game.bonusJobs, won: game.status === "won" }).then(onPlayerChange);
+  }, [game.status, game.score, game.completedJobs, game.bonusJobs, gateway, onPlayerChange, player, saved]);
+
+  useEffect(() => {
+    if (game.completedJobs > previousCompletedJobs.current) playSfx("complete");
+    previousCompletedJobs.current = game.completedJobs;
+    if (previousStatus.current !== game.status && (game.status === "won" || game.status === "lost")) playSfx(game.status === "won" ? "win" : "lose");
+    previousStatus.current = game.status;
+    if (game.activeEvent && previousEvent.current !== game.activeEvent) playSfx("warning");
+    previousEvent.current = game.activeEvent;
+  }, [game.activeEvent, game.completedJobs, game.status]);
+
+  const updateAudioSettings = useCallback((patch: Partial<Player["settings"]>) => {
+    const nextSettings = { ...player.settings, ...patch };
+    onPlayerChange({ ...player, settings: nextSettings });
+    void gateway.updateSettings(player.id, nextSettings);
+  }, [gateway, onPlayerChange, player]);
 
   const restart = () => {
     setGame(createInitialGameState(createGameModifiers(player)));
@@ -60,6 +98,7 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
     const selectedJob = game.waitingJobs.find((job) => job.id === selectedJobId);
     if (!selectedJob || (selectedJob.requiredWorkerId !== undefined && selectedJob.requiredWorkerId !== workerId)) return;
     setGame((current) => assignJob(current, selectedJobId, workerId));
+    playSfx("assign");
     setSelectedJobId(null);
   }, [game.waitingJobs, selectedJobId]);
 
@@ -69,8 +108,12 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
       if (target?.matches("input, textarea, select") || event.repeat) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (game.status === "playing") setGame(togglePause);
-        setShowExitConfirm(true);
+        if (showExitConfirm) {
+          setShowExitConfirm(false);
+        } else if (game.status === "playing" || game.status === "paused") {
+          lastTick.current = performance.now();
+          setGame(togglePause);
+        }
         return;
       }
       if (showExitConfirm) return;
@@ -85,19 +128,17 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
       }
       const workerIndex = workerActions.indexOf(action);
       if (workerIndex >= 0) { placeJob(workerIndex); return; }
-      if (action === "cooling") setGame(activateCooling);
+      if (action === "cooling") { setGame(activateCooling); setSkillEffect({ id: "cooling", label: "냉각 모드", key: Date.now() }); playSfx("skill"); }
       if (action === "pause") { lastTick.current = performance.now(); setGame(togglePause); }
       if (action === "help") setShowHelp((current) => !current);
       if (action === "dock") setDockCollapsed((current) => !current);
       if (action === "mute") {
-        const settings = { ...player.settings, soundEnabled: !player.settings.soundEnabled };
-        onPlayerChange({ ...player, settings });
-        void gateway.updateSettings(player.id, settings);
+        updateAudioSettings({ soundEnabled: !player.settings.soundEnabled });
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [game.status, game.waitingJobs, gateway, onPlayerChange, placeJob, player, showExitConfirm]);
+  }, [game.status, game.waitingJobs, placeJob, player, showExitConfirm, updateAudioSettings]);
 
   const elapsedMs = GAME_DURATION_MS - game.remainingGameMs;
   const isRush = elapsedMs >= 3 * 60 * 1000;
@@ -105,13 +146,13 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
   const queueLimit = game.activeEvent === "memoryPressure" ? 16 : WAITING_JOB_LIMIT;
   const requestExit = () => {
     if (game.status === "playing") setGame(togglePause);
-    setShowExitConfirm(true);
   };
   const cancelExit = () => {
     setShowExitConfirm(false);
-    lastTick.current = performance.now();
-    setGame((current) => current.status === "paused" ? togglePause(current) : current);
   };
+  const showSkillEffect = (id: string) => setSkillEffect({ id, label: skillLabels[id] ?? "스킬 작동", key: Date.now() });
+  const useCooling = () => { setGame(activateCooling); showSkillEffect("cooling"); playSfx("skill"); };
+  const useSkill = (skillId: string) => { setGame((current) => activateSkill(current, skillId)); showSkillEffect(skillId); playSfx("skill"); };
 
   return (
     <section className={`game-screen ${queueTone} ${game.temperature >= 85 ? "overheated" : ""}`}>
@@ -154,11 +195,12 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
         </section>
       </div>
 
-      <GameDock game={game} player={player} selectedJobId={selectedJobId} collapsed={dockCollapsed} onSelectJob={setSelectedJobId} onToggle={() => setDockCollapsed((current) => !current)} onCooling={() => setGame(activateCooling)} onSkill={(skillId) => setGame((current) => activateSkill(current, skillId))} />
+      <GameDock game={game} player={player} selectedJobId={selectedJobId} collapsed={dockCollapsed} onSelectJob={setSelectedJobId} onToggle={() => setDockCollapsed((current) => !current)} onCooling={useCooling} onSkill={useSkill} />
 
-      {game.status === "paused" && !showExitConfirm && <div className="game-overlay"><div className="result-card panel"><p className="eyebrow">SYSTEM PAUSED</p><h2>잠시 멈춤</h2><p>타이머와 모든 작업이 멈췄습니다.</p><button className="primary-button" onClick={() => { lastTick.current = performance.now(); setGame(togglePause); }}><Play size={18} /> 계속하기</button></div></div>}
+      {skillEffect && <div key={skillEffect.key} className={`skill-effect skill-effect-${skillEffect.id}`} aria-live="polite"><div className="skill-effect-ring" /><div className="skill-effect-scan" /><strong>{skillEffect.label}</strong><small>SKILL ACTIVATED</small></div>}
+      {game.status === "paused" && !showExitConfirm && <div className="game-overlay"><div className="result-card panel pause-card"><p className="eyebrow">SYSTEM PAUSED</p><h2>잠시 멈춤</h2><p>타이머와 모든 작업이 멈췄습니다.</p><div className="pause-audio"><AudioControl icon={<Music />} label="BGM" enabled={player.settings.bgmEnabled} volume={player.settings.bgmVolume} onToggle={() => updateAudioSettings({ bgmEnabled: !player.settings.bgmEnabled })} onVolume={(bgmVolume) => updateAudioSettings({ bgmVolume })} /><AudioControl icon={player.settings.soundEnabled ? <Volume2 /> : <VolumeX />} label="효과음" enabled={player.settings.soundEnabled} volume={player.settings.soundVolume} onToggle={() => updateAudioSettings({ soundEnabled: !player.settings.soundEnabled })} onVolume={(soundVolume) => updateAudioSettings({ soundVolume })} /></div><div className="pause-actions"><button className="primary-button" onClick={() => { lastTick.current = performance.now(); setGame(togglePause); }}><Play size={18} /> 계속하기</button><button className="danger-button" onClick={() => setShowExitConfirm(true)}>게임 종료</button></div></div></div>}
       {showHelp && <div className="game-overlay"><div className="result-card panel key-help"><p className="eyebrow">KEYBOARD CONTROL</p><h2>키보드 도움말</h2><div className="help-grid"><span>작업 선택</span><strong>{jobActions.slice(0, 9).map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong><span>처리 칸</span><strong>{workerActions.map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong><span>냉각</span><strong>{displayKey(player.settings.keyBindings.cooling)}</strong><span>하단 작업 바</span><strong>{displayKey(player.settings.keyBindings.dock)}</strong><span>일시정지</span><strong>{displayKey(player.settings.keyBindings.pause)}</strong><span>소리</span><strong>{displayKey(player.settings.keyBindings.mute)}</strong></div><button className="primary-button" onClick={() => setShowHelp(false)}>확인</button></div></div>}
-      {showExitConfirm && <div className="game-overlay"><div className="result-card panel exit-confirm"><p className="eyebrow">LEAVE GAME?</p><h2>정말 플레이를 멈출까요?</h2><p>현재 게임의 점수와 진행 상황은 저장되지 않습니다.</p><div className="result-actions"><button className="secondary-button" onClick={cancelExit}>계속 플레이</button><button className="danger-button" onClick={onExit}>게임 나가기</button></div></div></div>}
+      {showExitConfirm && <div className="game-overlay"><div className="result-card panel exit-confirm"><p className="eyebrow">LEAVE GAME?</p><h2>정말 플레이를 멈출까요?</h2><p>현재 게임의 점수와 진행 상황은 저장되지 않습니다.</p><div className="result-actions"><button className="secondary-button" onClick={cancelExit}>일시정지 메뉴로</button><button className="danger-button" onClick={onExit}>게임 나가기</button></div></div></div>}
       {(game.status === "won" || game.status === "lost") && <div className="game-overlay"><div className={`result-card panel ${game.status}`}><p className="eyebrow">{game.status === "won" ? "SYSTEM SURVIVED" : "CPU OVERLOAD"}</p><h2>{game.status === "won" ? "5분 생존 성공!" : "작업이 너무 많이 밀렸습니다"}</h2><div className="result-score"><small>이번 점수</small><strong>{game.score.toLocaleString()}</strong></div><p>완료한 작업 {game.completedJobs}개 · 획득 코인 {calculateEarnedCoins(game.score, game.status === "won").toLocaleString()}개</p><div className="result-actions"><button className="secondary-button" onClick={onExit}>메인 메뉴</button><button className="primary-button" onClick={restart}><RotateCcw size={18} /> 다시 하기</button></div></div></div>}
     </section>
   );
@@ -166,4 +208,8 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit }: Props) {
 
 function Hud({ label, value, accent, tone, pulse }: { label: string; value: string; accent?: boolean; tone?: string; pulse?: boolean }) {
   return <div className={`hud ${accent ? "accent" : ""} ${tone ?? ""} ${pulse ? "pulse" : ""}`}><small>{label}</small><strong>{value}</strong></div>;
+}
+
+function AudioControl({ icon, label, enabled, volume, onToggle, onVolume }: { icon: React.ReactNode; label: string; enabled: boolean; volume: number; onToggle: () => void; onVolume: (volume: number) => void }) {
+  return <div className="pause-audio-row"><button className={`audio-toggle ${enabled ? "on" : ""}`} onClick={onToggle}>{icon}<span>{label}</span><strong>{enabled ? "켜짐" : "꺼짐"}</strong></button><input aria-label={`${label} 음량`} type="range" min="0" max="100" value={volume} disabled={!enabled} onChange={(event) => onVolume(Number(event.target.value))} /><em>{volume}%</em></div>;
 }

@@ -62,6 +62,8 @@ export type GameModifiers = {
 export type PlayerSettings = {
   bgmEnabled: boolean;
   soundEnabled: boolean;
+  bgmVolume: number;
+  soundVolume: number;
   screenShakeEnabled: boolean;
   volume: number;
   keyBindings: KeyBindings;
@@ -76,10 +78,32 @@ export type Player = {
   lifetimeCoins: number;
   purchasedItems: string[];
   equippedTheme: string;
+  equippedAvatar: string;
+  achievementIds: string[];
+  seenAchievementIds: string[];
+  stats: PlayerStats;
   settings: PlayerSettings;
 };
 
-export type RankingEntry = Pick<Player, "id" | "username" | "highScore" | "highScoreAchievedAt">;
+export type PlayerStats = {
+  gamesPlayed: number;
+  wins: number;
+  totalScore: number;
+  totalCoinsEarned: number;
+  totalJobsCompleted: number;
+  totalBonusJobs: number;
+  bestJobsCompleted: number;
+};
+
+export type GameResultSummary = {
+  score: number;
+  earnedCoins: number;
+  completedJobs: number;
+  bonusJobs: number;
+  won: boolean;
+};
+
+export type RankingEntry = Pick<Player, "id" | "username" | "highScore" | "highScoreAchievedAt" | "equippedAvatar">;
 
 export type LoginResult =
   | { status: "loggedIn"; player: Player; created: boolean }

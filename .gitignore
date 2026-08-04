@@ -21,6 +21,9 @@ vite.config.d.ts
 supabase/.branches/
 supabase/.temp/
 
+# Database scripts kept only on the local machine
+*.sql
+
 # Internal planning documents
 basicdata/
 AGENTS.md

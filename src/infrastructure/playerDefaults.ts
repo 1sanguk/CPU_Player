@@ -9,6 +9,8 @@ export const defaultKeyBindings: KeyBindings = {
 export const defaultSettings: PlayerSettings = {
   bgmEnabled: true,
   soundEnabled: true,
+  bgmVolume: 55,
+  soundVolume: 70,
   screenShakeEnabled: true,
   volume: 70,
   keyBindings: defaultKeyBindings,
@@ -20,6 +22,8 @@ export const withDefaultSettings = (settings?: Partial<PlayerSettings>): PlayerS
   keyBindings: { ...defaultKeyBindings, ...settings?.keyBindings },
 });
 
+export const defaultPlayerStats = { gamesPlayed: 0, wins: 0, totalScore: 0, totalCoinsEarned: 0, totalJobsCompleted: 0, totalBonusJobs: 0, bestJobsCompleted: 0 };
+
 export const createPlayer = (id: string, username: string): Player => ({
   id,
   username,
@@ -27,7 +31,11 @@ export const createPlayer = (id: string, username: string): Player => ({
   highScoreAchievedAt: null,
   coins: 300,
   lifetimeCoins: 0,
-  purchasedItems: ["neon-blue"],
+  purchasedItems: ["neon-blue", "avatar-001"],
   equippedTheme: "neon-blue",
+  equippedAvatar: "avatar-001",
+  achievementIds: [],
+  seenAchievementIds: [],
+  stats: defaultPlayerStats,
   settings: defaultSettings,
 });

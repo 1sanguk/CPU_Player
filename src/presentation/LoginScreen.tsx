@@ -58,7 +58,7 @@ export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: P
         <h2>게임 접속</h2>
         <p className="muted">처음 사용하는 아이디는 자동으로 만들어집니다.</p>
         <label><span>아이디</span><div className="input-wrap"><UserRound size={18} /><input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" placeholder="3~16자 아이디" /></div></label>
-        <label><span>비밀번호</span><div className="input-wrap"><LockKeyhole size={18} /><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="4자 이상 비밀번호" /></div></label>
+        <label><span>비밀번호</span><div className="input-wrap"><LockKeyhole size={18} /><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="6자 이상 비밀번호" /></div></label>
         {isOnline && captchaSiteKey && <TurnstileWidget key={captchaAttempt} siteKey={captchaSiteKey} onToken={setCaptchaToken} onExpired={clearCaptcha} />}
         {showRobotCheck && !isOnline && <label className="robot-check"><input type="checkbox" checked={robotVerified} onChange={(event) => setRobotVerified(event.target.checked)} /><span className="robot-box">✓</span><span><strong>로봇이 아닙니다</strong><small>HTML 체험 모드 확인</small></span></label>}
         {message && <p className="error-message">{message}</p>}

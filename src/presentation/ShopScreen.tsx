@@ -2,17 +2,31 @@ import { useState } from "react";
 import { ArrowLeft, Check, Coins } from "lucide-react";
 import type { PlayerGateway } from "../application/playerGateway";
 import type { Player } from "../domain/types";
+import { avatars } from "../domain/avatarCatalog";
+import { AvatarArt } from "./AvatarArt";
 
-type Props = { gateway: PlayerGateway; player: Player; onPlayerChange: (player: Player) => void; onBack: () => void };
-type Category = "cpu" | "process" | "thread" | "skill";
-type ShopItem = { id: string; category: Category; name: string; subtitle: string; price: number; symbol: string; bullets: string[]; themeColors?: [string, string] };
+type Props = { gateway: PlayerGateway; player: Player; onPlayerChange: (player: Player) => void; onBack: () => void; initialCategory?: Category };
+type Category = "cpu" | "process" | "thread" | "skill" | "avatar";
+type ShopItem = { id: string; category: Category; name: string; subtitle: string; price: number; symbol: string; bullets: string[]; themeColors?: [string, string]; avatarId?: string };
 
 const categories: { id: Category; label: string; description: string }[] = [
   { id: "cpu", label: "CPU", description: "제어실의 색상과 코어 외형" },
   { id: "process", label: "프로세스", description: "작업 카드와 완료 연출" },
   { id: "thread", label: "스레드", description: "처리 칸의 표시와 효과" },
   { id: "skill", label: "스킬", description: "위기 때 사용하는 특별 기능" },
+  { id: "avatar", label: "아바타", description: "프로필에 표시할 120가지 이미지" },
 ];
+
+const avatarItems: ShopItem[] = avatars.map((avatar) => ({
+  id: avatar.id,
+  category: "avatar",
+  name: avatar.name,
+  subtitle: "프로필 아바타",
+  price: avatar.price,
+  symbol: avatar.symbol,
+  avatarId: avatar.id,
+  bullets: [`고유 모델 ${avatar.id.slice(-3)}`, "메뉴와 랭킹에 표시", "구매 후 자유롭게 재장착"],
+}));
 
 const items: ShopItem[] = [
   { id: "neon-blue", category: "cpu", name: "네온 블루 CPU", subtitle: "기본 제어 코어", price: 0, symbol: "CPU", themeColors: ["#25d9ff", "#07506b"], bullets: ["차가운 청록색 시스템 조명", "기본 작업·처리 칸 외형", "구매 즉시 전체 화면에 적용"] },
@@ -39,16 +53,34 @@ const items: ShopItem[] = [
   { id: "skill-repair", category: "skill", name: "긴급 복구", subtitle: "현재 장애 즉시 해제", price: 130000, symbol: "✚", bullets: ["현재 발생한 장애 즉시 종료", "모든 종류의 장애에 사용 가능", "재사용 대기시간 45초"] },
 ];
 
-export function ShopScreen({ gateway, player, onPlayerChange, onBack }: Props) {
-  const [category, setCategory] = useState<Category>("cpu");
+const allItems = [...items, ...avatarItems];
+
+export function ShopScreen({ gateway, player, onPlayerChange, onBack, initialCategory = "cpu" }: Props) {
+  const [category, setCategory] = useState<Category>(initialCategory);
   const [message, setMessage] = useState("");
   const select = async (item: ShopItem) => {
     try {
-      const updated = await gateway.buyItem(player, item.id, item.price, item.category === "cpu");
+      const equipTarget = item.category === "cpu" ? "theme" : item.category === "avatar" ? "avatar" : undefined;
+      const updated = await gateway.buyItem(player, item.id, item.price, equipTarget);
       onPlayerChange(updated);
-      setMessage(item.category === "cpu" ? `${item.name}을 장착했습니다.` : `${item.name}을 구매했습니다.`);
+      setMessage(item.category === "cpu" || item.category === "avatar" ? `${item.name}을 장착했습니다.` : `${item.name}을 구매했습니다.`);
     } catch (error) { setMessage(error instanceof Error ? error.message : "구매하지 못했습니다."); }
   };
 
-  return <section className="sub-screen shop-screen"><header className="sub-header"><button className="icon-button" onClick={onBack}><ArrowLeft /></button><div><p className="eyebrow">SYSTEM PARTS MARKET</p><h1>CPU <span>상점</span></h1></div><div className="coin-wallet"><Coins /> {player.coins.toLocaleString()}</div></header><div className="shop-tabs">{categories.map((tab) => <button className={category === tab.id ? "active" : ""} key={tab.id} onClick={() => setCategory(tab.id)}><strong>{tab.label}</strong><small>{tab.description}</small></button>)}</div><div className="shop-grid expanded">{items.filter((item) => item.category === category).map((item) => { const owned = player.purchasedItems.includes(item.id); const equipped = item.category === "cpu" && player.equippedTheme === item.id; return <article className={`theme-card panel ${equipped ? "equipped" : ""}`} key={item.id}><div className="theme-preview" style={item.themeColors ? { background: `radial-gradient(circle at 50% 45%, ${item.themeColors[0]}, ${item.themeColors[1]} 40%, #071019 72%)` } : undefined}><div>{item.symbol}</div></div><p className="panel-code">{category.toUpperCase()} MODULE</p><h2>{item.name}</h2><p className="item-subtitle">{item.subtitle}</p><ul>{item.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul><button className={owned ? "secondary-button" : "primary-button"} onClick={() => select(item)} disabled={owned && item.category !== "cpu"}>{equipped ? <><Check size={18} /> 장착 중</> : owned && item.category === "cpu" ? "장착하기" : owned ? <><Check size={18} /> 보유 중</> : `${item.price} 코인`}</button></article>; })}</div>{message && <div className="toast">{message}</div>}</section>;
+  const visibleItems = allItems.filter((item) => item.category === category);
+  return <section className="sub-screen shop-screen">
+    <header className="sub-header"><button className="icon-button" onClick={onBack}><ArrowLeft /></button><div><p className="eyebrow">SYSTEM PARTS MARKET</p><h1>CPU <span>상점</span></h1></div><div className="coin-wallet"><Coins /> {player.coins.toLocaleString()}</div></header>
+    <div className="shop-tabs">{categories.map((tab) => <button className={category === tab.id ? "active" : ""} key={tab.id} onClick={() => setCategory(tab.id)}><strong>{tab.label}</strong><small>{tab.description}</small></button>)}</div>
+    <div className={`shop-grid expanded ${category === "avatar" ? "avatar-shop-grid" : ""}`}>{visibleItems.map((item) => {
+      const owned = player.purchasedItems.includes(item.id);
+      const equipable = item.category === "cpu" || item.category === "avatar";
+      const equipped = item.category === "cpu" ? player.equippedTheme === item.id : item.category === "avatar" && player.equippedAvatar === item.id;
+      return <article className={`theme-card panel ${equipped ? "equipped" : ""}`} key={item.id}>
+        <div className="theme-preview" style={item.themeColors ? { background: `radial-gradient(circle at 50% 45%, ${item.themeColors[0]}, ${item.themeColors[1]} 40%, #071019 72%)` } : undefined}>{item.avatarId ? <AvatarArt avatarId={item.avatarId} size={88} /> : <div>{item.symbol}</div>}</div>
+        <p className="panel-code">{category.toUpperCase()} MODULE</p><h2>{item.name}</h2><p className="item-subtitle">{item.subtitle}</p><ul>{item.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>
+        <button className={owned ? "secondary-button" : "primary-button"} onClick={() => select(item)} disabled={owned && !equipable}>{equipped ? <><Check size={18} /> 장착 중</> : owned && equipable ? "장착하기" : owned ? <><Check size={18} /> 보유 중</> : `${item.price.toLocaleString()} 코인`}</button>
+      </article>;
+    })}</div>
+    {message && <div className="toast">{message}</div>}
+  </section>;
 }
