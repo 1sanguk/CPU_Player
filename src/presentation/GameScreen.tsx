@@ -43,12 +43,10 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
   const skillLabels: Record<string, string> = { cooling: "냉각 모드", "skill-overclock": "순간 가속", "skill-cleanup": "긴급 정리", "skill-shield": "입력 보호막", "skill-purge": "대기열 정화", "skill-freeze": "입력 동결", "skill-repair": "긴급 복구" };
 
   useEffect(() => {
-    const elapsedRatio = (game.gameDurationMs - game.remainingGameMs) / game.gameDurationMs;
-    const demoIntensity = demoMode ? elapsedRatio >= .75 ? .9 : elapsedRatio >= .5 ? .6 : elapsedRatio >= .25 ? .3 : 0 : elapsedRatio * .65;
-    const queuePressure = game.waitingJobs.length / WAITING_JOB_LIMIT;
-    const heatPressure = Math.max(0, (game.temperature - 55) / 45);
-    setGameAudioIntensity(Math.max(demoIntensity, queuePressure, heatPressure, game.activeEvent ? .85 : 0));
-  }, [demoMode, game.activeEvent, game.gameDurationMs, game.remainingGameMs, game.temperature, game.waitingJobs.length]);
+    const waitingCount = game.waitingJobs.length;
+    const queueIntensity = waitingCount >= 15 ? .9 : waitingCount >= 10 ? .6 : waitingCount >= 5 ? .3 : 0;
+    setGameAudioIntensity(queueIntensity);
+  }, [game.waitingJobs.length]);
 
   useEffect(() => {
     setAudioScene(game.status === "won" || game.status === "lost" ? "silent" : "game", player.settings);

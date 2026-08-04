@@ -61,11 +61,11 @@ const playBgmStep = () => {
   step += 1;
 };
 
-const restartLoop = () => {
+const restartLoop = (playImmediately = true) => {
   if (timer !== null) window.clearInterval(timer);
   timer = null;
   if (scene === "silent") return;
-  playBgmStep();
+  if (playImmediately) playBgmStep();
   timer = window.setInterval(playBgmStep, scene === "lobby" ? 650 : Math.round(320 - intensity * 145));
 };
 
@@ -92,8 +92,7 @@ export const setGameAudioIntensity = (value: number) => {
   const nextBand = intensity >= .75 ? 3 : intensity >= .5 ? 2 : intensity >= .25 ? 1 : 0;
   if (nextBand !== intensityBand) {
     intensityBand = nextBand;
-    step = 0;
-    if (scene === "game" && context?.state === "running") restartLoop();
+    if (scene === "game" && context?.state === "running") restartLoop(false);
   }
 };
 
