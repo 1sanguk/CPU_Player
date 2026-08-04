@@ -50,3 +50,7 @@ for each row execute procedure public.create_profile_for_new_user();
 
 create index if not exists profiles_ranking_idx
 on public.profiles (high_score desc, high_score_achieved_at asc);
+
+grant usage on schema public to anon, authenticated;
+grant select on table public.profiles to anon, authenticated;
+grant insert, update on table public.profiles to authenticated;

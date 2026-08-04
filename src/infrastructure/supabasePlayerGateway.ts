@@ -42,18 +42,18 @@ export class SupabasePlayerGateway implements PlayerGateway {
       return { status: "invalidInput", message: "아이디는 3~16자, 비밀번호는 4자 이상 입력해 주세요." };
     }
 
+    if (!captchaToken) return { status: "captchaRequired" };
+    const lookup = await this.client.from("profiles").select("id").eq("username", normalized).maybeSingle<{ id: string }>();
+    if (lookup.error) throw lookup.error;
+
     const email = accountEmail(normalized);
-    const signIn = await this.client.auth.signInWithPassword({ email, password });
-    let created = false;
-    let user = signIn.data.user;
-    if (!user && signIn.error?.code === "invalid_credentials") {
-      if (!captchaToken) return { status: "captchaRequired" };
-      const signUp = await this.client.auth.signUp({ email, password, options: { data: { username: normalized }, captchaToken } });
-      if (signUp.error || !signUp.data.user) return { status: "invalidPassword" };
-      user = signUp.data.user;
-      created = true;
-    }
-    if (!user) return { status: "invalidPassword" };
+    const existingAccount = Boolean(lookup.data);
+    const authResult = existingAccount
+      ? await this.client.auth.signInWithPassword({ email, password, options: { captchaToken } })
+      : await this.client.auth.signUp({ email, password, options: { data: { username: normalized }, captchaToken } });
+    const created = !existingAccount;
+    const user = authResult.data.user;
+    if (authResult.error || !user) return { status: "invalidPassword" };
 
     let { data: profile } = await this.client.from("profiles").select("*").eq("id", user.id).maybeSingle<ProfileRow>();
     if (!profile) {

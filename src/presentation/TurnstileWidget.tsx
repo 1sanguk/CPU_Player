@@ -23,7 +23,7 @@ export function TurnstileWidget({ siteKey, onToken, onExpired }: Props) {
         sitekey: siteKey,
         theme: "dark",
         size: "flexible",
-        action: "create_account",
+        action: "login",
         callback: onToken,
         "expired-callback": onExpired,
         "error-callback": onExpired,

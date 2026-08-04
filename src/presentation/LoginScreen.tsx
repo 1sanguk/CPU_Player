@@ -14,10 +14,13 @@ export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: P
   const [captchaToken, setCaptchaToken] = useState("");
   const [robotVerified, setRobotVerified] = useState(false);
   const [showRobotCheck, setShowRobotCheck] = useState(false);
+  const [captchaAttempt, setCaptchaAttempt] = useState(0);
   const clearCaptcha = useCallback(() => setCaptchaToken(""), []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (isOnline && !captchaSiteKey) { setMessage("로봇 확인 Site key가 설정되지 않았습니다."); return; }
+    if (isOnline && !captchaToken) { setMessage("로봇 확인을 먼저 완료해 주세요."); return; }
     setLoading(true);
     setMessage("");
     try {
@@ -28,7 +31,7 @@ export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: P
       }
       if (result.status === "captchaRequired") {
         setShowRobotCheck(true);
-        setMessage(isOnline && !captchaSiteKey ? "로봇 확인 키가 설정되지 않았습니다." : "새 아이디를 만들려면 로봇 확인을 완료해 주세요.");
+        setMessage("로봇 확인을 완료해 주세요.");
       } else {
         setMessage(result.status === "invalidPassword" ? "비밀번호가 맞지 않습니다." : result.message);
       }
@@ -36,6 +39,7 @@ export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: P
       setMessage("로그인 서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       setLoading(false);
+      if (isOnline) { setCaptchaToken(""); setCaptchaAttempt((current) => current + 1); }
     }
   };
 
@@ -55,7 +59,7 @@ export function LoginScreen({ gateway, isOnline, captchaSiteKey, onLoggedIn }: P
         <p className="muted">처음 사용하는 아이디는 자동으로 만들어집니다.</p>
         <label><span>아이디</span><div className="input-wrap"><UserRound size={18} /><input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" placeholder="3~16자 아이디" /></div></label>
         <label><span>비밀번호</span><div className="input-wrap"><LockKeyhole size={18} /><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="4자 이상 비밀번호" /></div></label>
-        {showRobotCheck && isOnline && captchaSiteKey && <TurnstileWidget siteKey={captchaSiteKey} onToken={setCaptchaToken} onExpired={clearCaptcha} />}
+        {isOnline && captchaSiteKey && <TurnstileWidget key={captchaAttempt} siteKey={captchaSiteKey} onToken={setCaptchaToken} onExpired={clearCaptcha} />}
         {showRobotCheck && !isOnline && <label className="robot-check"><input type="checkbox" checked={robotVerified} onChange={(event) => setRobotVerified(event.target.checked)} /><span className="robot-box">✓</span><span><strong>로봇이 아닙니다</strong><small>HTML 체험 모드 확인</small></span></label>}
         {message && <p className="error-message">{message}</p>}
         <button className="primary-button" disabled={loading}>{loading ? "접속 중..." : "CPU 접속하기"}</button>
