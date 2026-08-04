@@ -54,7 +54,7 @@ export default function App() {
   return (
     <main className={shellClass}>
       <div className="circuit-grid" aria-hidden="true" />
-      {isGuest ? <div className="storage-badge">게스트 · 기록 미저장</div> : !connection.isOnline && <div className="storage-badge">체험 저장 모드</div>}
+      {isGuest ? <div className="storage-badge">게스트 · 세션 저장</div> : !connection.isOnline && <div className="storage-badge">체험 저장 모드</div>}
 
       {screen === "login" && (
         <LoginScreen
@@ -70,9 +70,9 @@ export default function App() {
           }}
         />
       )}
-      {screen === "menu" && player && <MenuScreen player={player} isGuest={isGuest} demoMode={demoMode} onDemoModeChange={setDemoMode} onStartGame={() => setScreen("game")} onNavigate={(target) => { if (target === "shop") setShopInitialCategory("cpu"); setScreen(target); }} onAvatarClick={() => { setShopInitialCategory("avatar"); setScreen("shop"); }} onHelp={() => { setFirstLoginGuide(false); setShowGuide(true); }} />}
+      {screen === "menu" && player && <MenuScreen player={player} isGuest={isGuest} keyboardDisabled={showGuide} demoMode={demoMode} onDemoModeChange={setDemoMode} onStartGame={() => setScreen("game")} onNavigate={(target) => { if (target === "shop") setShopInitialCategory("cpu"); setScreen(target); }} onAvatarClick={() => { setShopInitialCategory("avatar"); setScreen("shop"); }} onHelp={() => { setFirstLoginGuide(false); setShowGuide(true); }} />}
       {screen === "game" && player && (
-        <GameScreen gateway={activeGateway} player={player} onPlayerChange={setPlayer} onExit={() => setScreen("menu")} demoMode={demoMode} persistResults={!isGuest && !demoMode} />
+        <GameScreen gateway={activeGateway} player={player} onPlayerChange={setPlayer} onExit={() => setScreen("menu")} demoMode={demoMode} persistResults={!demoMode} />
       )}
       {screen === "ranking" && player && <RankingScreen gateway={activeGateway} player={player} onBack={() => setScreen("menu")} />}
       {screen === "achievements" && player && <AchievementsScreen gateway={activeGateway} player={player} onPlayerChange={setPlayer} onBack={() => setScreen("menu")} />}

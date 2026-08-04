@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activateSkill, assignJob, createInitialGameState, tickGame, togglePause } from "./gameRules";
+import { getDemoJobArrivalIntervalMs } from "./config";
 import type { Job } from "./types";
 
 const jobs = (count: number): Job[] =>
@@ -16,6 +17,34 @@ const jobs = (count: number): Job[] =>
   }));
 
 describe("게임 규칙", () => {
+  it("2분 데모는 30초 구간마다 작업 도착 간격을 빠르게 줄인다", () => {
+    expect(getDemoJobArrivalIntervalMs(29_999)).toBe(4_500);
+    expect(getDemoJobArrivalIntervalMs(30_000)).toBe(3_000);
+    expect(getDemoJobArrivalIntervalMs(60_000)).toBe(2_000);
+    expect(getDemoJobArrivalIntervalMs(90_000)).toBe(1_000);
+  });
+
+  it("데모가 90초 구간에 진입하면 진행 중인 도착 타이머도 즉시 1초 이하로 줄인다", () => {
+    const state = { ...createInitialGameState(undefined, 120_000), remainingGameMs: 30_100, nextJobInMs: 1_700, waitingJobs: jobs(3) };
+    const next = tickGame(state, 200);
+    expect(next.nextJobInMs).toBeLessThanOrEqual(1_000);
+  });
+
+  it("데모 구간이 바뀌면 이전 타이머를 이어가지 않고 새 간격으로 정확히 재설정한다", () => {
+    const beforeThirtySeconds = { ...createInitialGameState(undefined, 120_000), remainingGameMs: 90_100, nextJobInMs: 2_500, waitingJobs: jobs(3) };
+    expect(tickGame(beforeThirtySeconds, 200).nextJobInMs).toBe(3_000);
+
+    const beforeSixtySeconds = { ...createInitialGameState(undefined, 120_000), remainingGameMs: 60_100, nextJobInMs: 2_500, waitingJobs: jobs(3) };
+    expect(tickGame(beforeSixtySeconds, 200).nextJobInMs).toBe(2_000);
+
+    const beforeNinetySeconds = { ...createInitialGameState(undefined, 120_000), remainingGameMs: 30_100, nextJobInMs: 2_500, waitingJobs: jobs(3) };
+    expect(tickGame(beforeNinetySeconds, 200).nextJobInMs).toBe(1_000);
+  });
+
+  it("데모 시작 작업 타이머는 첫 구간과 같은 4.5초다", () => {
+    expect(createInitialGameState(undefined, 120_000).nextJobInMs).toBe(4_500);
+  });
+
   it("대기 작업 20개에서는 게임이 계속된다", () => {
     const state = { ...createInitialGameState(), waitingJobs: jobs(20), nextJobInMs: 5_000 };
     expect(tickGame(state, 10).status).toBe("playing");

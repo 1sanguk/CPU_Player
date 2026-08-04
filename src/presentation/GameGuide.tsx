@@ -1,9 +1,18 @@
+import { useEffect, useRef } from "react";
 import { Cpu, Keyboard, Layers3, Thermometer, X } from "lucide-react";
 
 type Props = { firstLogin?: boolean; onClose: () => void };
 
 export function GameGuide({ firstLogin = false, onClose }: Props) {
-  return <div className="game-overlay guide-overlay"><section className="guide-card panel" role="dialog" aria-modal="true" aria-label="CPU Player 게임 도움말">
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { confirmButtonRef.current?.focus(); }, []);
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  };
+  return <div className="game-overlay guide-overlay" onKeyDownCapture={handleKeyDown}><section className="guide-card panel" role="dialog" aria-modal="true" aria-label="CPU Player 게임 도움말">
     <button className="guide-close icon-button" onClick={onClose} aria-label="도움말 닫기"><X /></button>
     <p className="eyebrow">{firstLogin ? "WELCOME, NEW PLAYER" : "HOW TO PLAY"}</p>
     <h1>CPU Player에 오신 것을 환영합니다</h1>
@@ -15,6 +24,6 @@ export function GameGuide({ firstLogin = false, onClose }: Props) {
       <article><Keyboard /><strong>키보드 조작</strong><p>숫자로 작업을 고르고 Q·W·E·R로 처리 칸을 선택합니다. 한글 입력 상태에서도 같은 키 위치로 작동합니다.</p></article>
     </div>
     <div className="guide-tips"><span>방향키</span> 메뉴 이동 <span>ENTER</span> 선택 <span>ESC</span> 이전 화면</div>
-    <button className="primary-button" onClick={onClose}>{firstLogin ? "게임 메뉴로 이동" : "확인"}</button>
+    <button ref={confirmButtonRef} className="primary-button" onClick={onClose}>{firstLogin ? "게임 메뉴로 이동" : "확인"}</button>
   </section></div>;
 }

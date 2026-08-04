@@ -4,6 +4,7 @@ import {
   GAME_OVER_JOB_COUNT,
   WAITING_JOB_LIMIT,
   WORKER_COUNT,
+  getDemoJobArrivalIntervalMs,
   getJobArrivalIntervalMs,
 } from "./config";
 import { createJob } from "./jobFactory";
@@ -18,7 +19,7 @@ export const createInitialGameState = (modifiers: GameModifiers = defaultGameMod
   status: "playing",
   gameDurationMs,
   remainingGameMs: gameDurationMs,
-  nextJobInMs: 2_500 * modifiers.arrivalIntervalMultiplier,
+  nextJobInMs: gameDurationMs < GAME_DURATION_MS ? getDemoJobArrivalIntervalMs(0) : 2_500 * modifiers.arrivalIntervalMultiplier,
   waitingJobs: [createJob(0, Math.random, modifiers.jobDurationMultiplier, modifiers.bonusTimeMultiplier, modifiers.level), createJob(0, Math.random, modifiers.jobDurationMultiplier, modifiers.bonusTimeMultiplier, modifiers.level), createJob(0, Math.random, modifiers.jobDurationMultiplier, modifiers.bonusTimeMultiplier, modifiers.level)],
   workers: Array.from({ length: WORKER_COUNT }, (_, id) => ({ id, job: null })),
   score: 0,
@@ -67,6 +68,7 @@ const progressCooldowns = (cooldowns: Record<string, number>, elapsedMs: number)
 export const tickGame = (state: GameState, elapsedMs: number): GameState => {
   if (state.status !== "playing") return state;
 
+  const previousElapsedGameMs = state.gameDurationMs - state.remainingGameMs;
   const remainingGameMs = Math.max(0, state.remainingGameMs - elapsedMs);
   const elapsedGameMs = state.gameDurationMs - remainingGameMs;
   const designElapsedMs = elapsedGameMs * (GAME_DURATION_MS / state.gameDurationMs);
@@ -90,14 +92,21 @@ export const tickGame = (state: GameState, elapsedMs: number): GameState => {
   const temperatureDelta = isCooling ? -elapsedMs * 0.01 * state.modifiers.coolingMultiplier : activeWorkers * elapsedMs * 0.0012 - elapsedMs * 0.001 + eventHeat;
   const temperature = Math.min(100, Math.max(38, state.temperature + temperatureDelta));
 
-  let nextJobInMs = state.nextJobInMs - elapsedMs * (activeEvent === "rush" ? 1.8 : 1);
+  const isDemo = state.gameDurationMs < GAME_DURATION_MS;
+  const demoArrivalInterval = isDemo ? getDemoJobArrivalIntervalMs(elapsedGameMs) : null;
+  const previousDemoArrivalInterval = isDemo ? getDemoJobArrivalIntervalMs(previousElapsedGameMs) : null;
+  const enteredNewDemoPhase = demoArrivalInterval !== null && demoArrivalInterval !== previousDemoArrivalInterval;
+  let nextJobInMs = enteredNewDemoPhase
+    ? demoArrivalInterval
+    : state.nextJobInMs - elapsedMs * (!isDemo && activeEvent === "rush" ? 1.8 : 1);
+  if (demoArrivalInterval !== null && !enteredNewDemoPhase) nextJobInMs = Math.min(nextJobInMs, demoArrivalInterval);
   let waitingJobs = ageWaitingJobs(state.waitingJobs, elapsedMs);
   if (progress.spawnedJobs > 0) {
     waitingJobs = [...waitingJobs, ...Array.from({ length: progress.spawnedJobs }, () => createJob(elapsedGameMs, Math.random, state.modifiers.jobDurationMultiplier, state.modifiers.bonusTimeMultiplier, state.modifiers.level))];
   }
   if (nextJobInMs <= 0) {
     waitingJobs = [...waitingJobs, createJob(elapsedGameMs, Math.random, state.modifiers.jobDurationMultiplier, state.modifiers.bonusTimeMultiplier, state.modifiers.level)];
-    nextJobInMs = getJobArrivalIntervalMs(designElapsedMs) * state.modifiers.arrivalIntervalMultiplier * stage.specialArrivalMultiplier;
+    nextJobInMs = demoArrivalInterval ?? (getJobArrivalIntervalMs(designElapsedMs) * state.modifiers.arrivalIntervalMultiplier * stage.specialArrivalMultiplier);
   }
 
   const queueLimit = activeEvent === "memoryPressure" ? 16 : GAME_OVER_JOB_COUNT - 1;

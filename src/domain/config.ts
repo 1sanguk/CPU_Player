@@ -10,3 +10,10 @@ export const getJobArrivalIntervalMs = (elapsedMs: number): number => {
   if (elapsedMs >= 60 * 1000) return 3_500;
   return 4_500;
 };
+
+export const getDemoJobArrivalIntervalMs = (elapsedMs: number): number => {
+  if (elapsedMs >= 90_000) return 1_000;
+  if (elapsedMs >= 60_000) return 2_000;
+  if (elapsedMs >= 30_000) return 3_000;
+  return 4_500;
+};

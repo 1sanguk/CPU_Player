@@ -53,11 +53,11 @@ const playBgmStep = () => {
     [110, 110, 130.81, 146.83, 110, 164.81, 146.83, 130.81],
     [110, 146.83, 130.81, 174.61, 146.83, 196, 164.81, 220],
     [146.83, 196, 174.61, 233.08, 220, 261.63, 233.08, 293.66],
+    [174.61, 233.08, 220, 293.66, 261.63, 349.23, 293.66, 392],
   ];
   const notes = scene === "lobby" ? lobbyNotes : gamePatterns[intensityBand];
   tone(notes[step % notes.length], scene === "lobby" ? 0.7 : 0.24, scene === "lobby" ? 0.055 : 0.045, bgmGain, scene === "lobby" ? "sine" : "square");
   if (scene === "game" && step % 2 === 0) tone(notes[(step + 3) % notes.length] * 2, 0.12, 0.018 + intensity * .018, bgmGain, intensityBand >= 2 ? "sawtooth" : "triangle", 0.08);
-  if (scene === "game" && intensityBand >= 2 && step % 4 === 0) tone(73.42, .08, .035, bgmGain, "square", .02);
   step += 1;
 };
 
@@ -89,7 +89,7 @@ export const setAudioScene = (nextScene: AudioScene, nextSettings: PlayerSetting
 
 export const setGameAudioIntensity = (value: number) => {
   intensity = Math.max(0, Math.min(1, value));
-  const nextBand = intensity >= .68 ? 2 : intensity >= .34 ? 1 : 0;
+  const nextBand = intensity >= .75 ? 3 : intensity >= .5 ? 2 : intensity >= .25 ? 1 : 0;
   if (nextBand !== intensityBand) {
     intensityBand = nextBand;
     step = 0;

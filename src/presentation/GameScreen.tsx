@@ -25,7 +25,7 @@ const formatTime = (milliseconds: number) => {
 };
 
 export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode = false, persistResults = true }: Props) {
-  const gameDurationMs = demoMode ? 90_000 : GAME_DURATION_MS;
+  const gameDurationMs = demoMode ? 120_000 : GAME_DURATION_MS;
   const [game, setGame] = useState<GameState>(() => createInitialGameState(createGameModifiers(player), gameDurationMs));
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -44,10 +44,11 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
 
   useEffect(() => {
     const elapsedRatio = (game.gameDurationMs - game.remainingGameMs) / game.gameDurationMs;
+    const demoIntensity = demoMode ? elapsedRatio >= .75 ? .9 : elapsedRatio >= .5 ? .6 : elapsedRatio >= .25 ? .3 : 0 : elapsedRatio * .65;
     const queuePressure = game.waitingJobs.length / WAITING_JOB_LIMIT;
     const heatPressure = Math.max(0, (game.temperature - 55) / 45);
-    setGameAudioIntensity(Math.max(elapsedRatio * .65, queuePressure, heatPressure, game.activeEvent ? .85 : 0));
-  }, [game.activeEvent, game.gameDurationMs, game.remainingGameMs, game.temperature, game.waitingJobs.length]);
+    setGameAudioIntensity(Math.max(demoIntensity, queuePressure, heatPressure, game.activeEvent ? .85 : 0));
+  }, [demoMode, game.activeEvent, game.gameDurationMs, game.remainingGameMs, game.temperature, game.waitingJobs.length]);
 
   useEffect(() => {
     setAudioScene(game.status === "won" || game.status === "lost" ? "silent" : "game", player.settings);
@@ -164,7 +165,7 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
     <section className={`game-screen ${queueTone} ${game.temperature >= 85 ? "overheated" : ""}`}>
       <header className="game-topbar">
         <button className="icon-button" onClick={requestExit} aria-label="메뉴로 돌아가기"><ArrowLeft /></button>
-        <div className="game-brand">CPU <span>PLAYER</span><small>{demoMode ? "90 SEC DEMO · NO RECORD" : `LEVEL ${game.modifiers.level} · LIVE CONTROL`}</small></div>
+        <div className="game-brand">CPU <span>PLAYER</span><small>{demoMode ? "2 MIN DEMO · NO RECORD" : `LEVEL ${game.modifiers.level} · LIVE CONTROL`}</small></div>
         <div className="hud-row">
           <Hud label="남은 시간" value={formatTime(game.remainingGameMs)} accent />
           <Hud label="대기 작업" value={`${game.waitingJobs.length} / ${queueLimit}`} tone={queueTone} />
@@ -207,7 +208,7 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
       {game.status === "paused" && !showExitConfirm && <div className="game-overlay"><div className="result-card panel pause-card"><p className="eyebrow">SYSTEM PAUSED</p><h2>잠시 멈춤</h2><p>타이머와 모든 작업이 멈췄습니다.</p><div className="pause-audio"><AudioControl icon={<Music />} label="BGM" enabled={player.settings.bgmEnabled} volume={player.settings.bgmVolume} onToggle={() => updateAudioSettings({ bgmEnabled: !player.settings.bgmEnabled })} onVolume={(bgmVolume) => updateAudioSettings({ bgmVolume })} /><AudioControl icon={player.settings.soundEnabled ? <Volume2 /> : <VolumeX />} label="효과음" enabled={player.settings.soundEnabled} volume={player.settings.soundVolume} onToggle={() => updateAudioSettings({ soundEnabled: !player.settings.soundEnabled })} onVolume={(soundVolume) => updateAudioSettings({ soundVolume })} /></div><div className="pause-actions"><button className="primary-button" onClick={() => { lastTick.current = performance.now(); setGame(togglePause); }}><Play size={18} /> 계속하기</button><button className="danger-button" onClick={() => setShowExitConfirm(true)}>게임 종료</button></div></div></div>}
       {showHelp && <div className="game-overlay"><div className="result-card panel key-help"><p className="eyebrow">KEYBOARD CONTROL</p><h2>키보드 도움말</h2><div className="help-grid"><span>작업 선택</span><strong>{jobActions.slice(0, 9).map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong><span>처리 칸</span><strong>{workerActions.map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong><span>냉각</span><strong>{displayKey(player.settings.keyBindings.cooling)}</strong><span>하단 작업 바</span><strong>{displayKey(player.settings.keyBindings.dock)}</strong><span>일시정지</span><strong>{displayKey(player.settings.keyBindings.pause)}</strong><span>소리</span><strong>{displayKey(player.settings.keyBindings.mute)}</strong></div><button className="primary-button" onClick={() => setShowHelp(false)}>확인</button></div></div>}
       {showExitConfirm && <div className="game-overlay"><div className="result-card panel exit-confirm"><p className="eyebrow">LEAVE GAME?</p><h2>정말 플레이를 멈출까요?</h2><p>현재 게임의 점수와 진행 상황은 저장되지 않습니다.</p><div className="result-actions"><button className="secondary-button" onClick={cancelExit}>일시정지 메뉴로</button><button className="danger-button" onClick={onExit}>게임 나가기</button></div></div></div>}
-      {(game.status === "won" || game.status === "lost") && <div className="game-overlay"><div className={`result-card panel ${game.status}`}><p className="eyebrow">{game.status === "won" ? "SYSTEM SURVIVED" : "CPU OVERLOAD"}</p><h2>{game.status === "won" ? `${demoMode ? "90초 데모" : "5분 생존"} 성공!` : "작업이 너무 많이 밀렸습니다"}</h2><div className="result-score"><small>이번 점수</small><strong>{game.score.toLocaleString()}</strong></div><p>완료한 작업 {game.completedJobs}개 · {persistResults ? `획득 코인 ${calculateEarnedCoins(game.score, game.status === "won").toLocaleString()}개` : "체험 기록은 계정에 반영되지 않습니다"}</p><ResultFeedback game={game} /><div className="result-actions"><button className="secondary-button" onClick={onExit}>메인 메뉴</button><button className="primary-button" onClick={restart}><RotateCcw size={18} /> 다시 하기</button></div></div></div>}
+      {(game.status === "won" || game.status === "lost") && <div className="game-overlay"><div className={`result-card panel ${game.status}`}><p className="eyebrow">{game.status === "won" ? "SYSTEM SURVIVED" : "CPU OVERLOAD"}</p><h2>{game.status === "won" ? `${demoMode ? "2분 데모" : "5분 생존"} 성공!` : "작업이 너무 많이 밀렸습니다"}</h2><div className="result-score"><small>이번 점수</small><strong>{game.score.toLocaleString()}</strong></div><p>완료한 작업 {game.completedJobs}개 · {persistResults ? `획득 코인 ${calculateEarnedCoins(game.score, game.status === "won").toLocaleString()}개` : "체험 기록은 계정에 반영되지 않습니다"}</p><ResultFeedback game={game} /><div className="result-actions"><button className="secondary-button" onClick={onExit}>메인 메뉴</button><button className="primary-button" onClick={restart}><RotateCcw size={18} /> 다시 하기</button></div></div></div>}
     </section>
   );
 }
