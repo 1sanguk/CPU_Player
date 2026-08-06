@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useLang } from "./i18n/LangContext";
 import type { Player } from "./domain/types";
 import { createPlayerGateway } from "./infrastructure/createPlayerGateway";
 import { LoginScreen } from "./presentation/LoginScreen";
@@ -15,6 +16,7 @@ import { GuestPlayerGateway } from "./infrastructure/guestPlayerGateway";
 type Screen = "login" | "menu" | "game" | "ranking" | "achievements" | "shop" | "settings" | "exit";
 
 export default function App() {
+  const { t } = useLang();
   const connection = useMemo(createPlayerGateway, []);
   const guestGateway = useMemo(() => new GuestPlayerGateway(), []);
   const [screen, setScreen] = useState<Screen>("login");
@@ -54,7 +56,7 @@ export default function App() {
   return (
     <main className={shellClass}>
       <div className="circuit-grid" aria-hidden="true" />
-      {isGuest ? <div className="storage-badge">게스트 · 세션 저장</div> : !connection.isOnline && <div className="storage-badge">체험 저장 모드</div>}
+      {isGuest ? <div className="storage-badge">{t.storageBadge.guest}</div> : !connection.isOnline && <div className="storage-badge">{t.storageBadge.local}</div>}
 
       {screen === "login" && (
         <LoginScreen
@@ -86,11 +88,11 @@ export default function App() {
         <section className="center-screen panel exit-panel">
           <div className="brand-mark">CPU</div>
           <p className="eyebrow">LOGOUT SYSTEM?</p>
-          <h1>정말 게임을 종료할까요?</h1>
-          <p>종료하면 현재 계정에서 로그아웃하고 로그인 화면으로 돌아갑니다.</p>
+          <h1>{t.exit.title}</h1>
+          <p>{t.exit.body}</p>
           <div className="result-actions">
-            <button className="secondary-button" onClick={() => setScreen("menu")}>취소</button>
-            <button className="danger-button" onClick={() => void logout()}>종료하고 로그아웃</button>
+            <button className="secondary-button" onClick={() => setScreen("menu")}>{t.exit.cancel}</button>
+            <button className="danger-button" onClick={() => void logout()}>{t.exit.confirm}</button>
           </div>
         </section>
       )}

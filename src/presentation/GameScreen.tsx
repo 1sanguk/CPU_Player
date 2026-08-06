@@ -7,8 +7,9 @@ import { displayKey, findAction, jobActions, workerActions } from "../domain/key
 import type { GameState, Player } from "../domain/types";
 import { GameDock } from "./GameDock";
 import { calculateEarnedCoins, createGameModifiers } from "../domain/progression";
-import { eventCopy, getStageDesign } from "../domain/stageDesign";
+import { type StageEventType, eventCopy, getStageDesign } from "../domain/stageDesign";
 import { playSfx, setAudioScene, setGameAudioIntensity } from "../infrastructure/audioEngine";
+import { useLang } from "../i18n/LangContext";
 
 type Props = {
   gateway: PlayerGateway;
@@ -25,6 +26,8 @@ const formatTime = (milliseconds: number) => {
 };
 
 export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode = false, persistResults = true }: Props) {
+  const { t } = useLang();
+  const tg = t.game;
   const gameDurationMs = demoMode ? 120_000 : GAME_DURATION_MS;
   const [game, setGame] = useState<GameState>(() => createInitialGameState(createGameModifiers(player), gameDurationMs));
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
@@ -40,7 +43,10 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
   const stage = getStageDesign(game.modifiers.level);
   const demoSkillIds = ["skill-overclock", "skill-cleanup", "skill-shield", "skill-purge", "skill-freeze", "skill-repair"];
   const dockPlayer = demoMode ? { ...player, purchasedItems: [...new Set([...player.purchasedItems, ...demoSkillIds])] } : player;
-  const skillLabels: Record<string, string> = { cooling: "냉각 모드", "skill-overclock": "순간 가속", "skill-cleanup": "긴급 정리", "skill-shield": "입력 보호막", "skill-purge": "대기열 정화", "skill-freeze": "입력 동결", "skill-repair": "긴급 복구" };
+
+  const displayStageTitle = tg.stageTitles[stage.title] ?? stage.title;
+  const displaySpecialName = stage.specialName ? (tg.stageSpecialNames[stage.specialName] ?? stage.specialName) : null;
+  const displayEventCopy = (key: StageEventType) => tg.eventCopy[key] ?? eventCopy[key];
 
   useEffect(() => {
     const waitingCount = game.waitingJobs.length;
@@ -107,6 +113,8 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
     setSelectedJobId(null);
   }, [game.waitingJobs, selectedJobId]);
 
+  const showSkillEffect = (id: string) => setSkillEffect({ id, label: tg.skillLabels[id] ?? id, key: Date.now() });
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -126,20 +134,14 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
       if (!action) return;
       event.preventDefault();
       const jobIndex = jobActions.indexOf(action);
-      if (jobIndex >= 0) {
-        const job = game.waitingJobs[jobIndex];
-        if (job) setSelectedJobId(job.id);
-        return;
-      }
+      if (jobIndex >= 0) { const job = game.waitingJobs[jobIndex]; if (job) setSelectedJobId(job.id); return; }
       const workerIndex = workerActions.indexOf(action);
       if (workerIndex >= 0) { placeJob(workerIndex); return; }
-      if (action === "cooling") { setGame(activateCooling); setSkillEffect({ id: "cooling", label: "냉각 모드", key: Date.now() }); playSfx("skill"); }
+      if (action === "cooling") { setGame(activateCooling); showSkillEffect("cooling"); playSfx("skill"); }
       if (action === "pause") { lastTick.current = performance.now(); setGame(togglePause); }
       if (action === "help") setShowHelp((current) => !current);
       if (action === "dock") setDockCollapsed((current) => !current);
-      if (action === "mute") {
-        updateAudioSettings({ soundEnabled: !player.settings.soundEnabled });
-      }
+      if (action === "mute") updateAudioSettings({ soundEnabled: !player.settings.soundEnabled });
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -149,41 +151,46 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
   const isRush = elapsedMs >= game.gameDurationMs * .6;
   const queueTone = waitingStatus(game.waitingJobs.length);
   const queueLimit = game.activeEvent === "memoryPressure" ? 16 : WAITING_JOB_LIMIT;
-  const requestExit = () => {
-    if (game.status === "playing") setGame(togglePause);
-  };
-  const cancelExit = () => {
-    setShowExitConfirm(false);
-  };
-  const showSkillEffect = (id: string) => setSkillEffect({ id, label: skillLabels[id] ?? "스킬 작동", key: Date.now() });
+  const requestExit = () => { if (game.status === "playing") setGame(togglePause); };
   const useCooling = () => { setGame(activateCooling); showSkillEffect("cooling"); playSfx("skill"); };
   const useSkill = (skillId: string) => { setGame((current) => activateSkill(current, skillId)); showSkillEffect(skillId); playSfx("skill"); };
 
   return (
     <section className={`game-screen ${queueTone} ${game.temperature >= 85 ? "overheated" : ""}`}>
       <header className="game-topbar">
-        <button className="icon-button" onClick={requestExit} aria-label="메뉴로 돌아가기"><ArrowLeft /></button>
+        <button className="icon-button" onClick={requestExit} aria-label={tg.backToMenuAria}><ArrowLeft /></button>
         <div className="game-brand">CPU <span>PLAYER</span><small>{demoMode ? "2 MIN DEMO · NO RECORD" : `LEVEL ${game.modifiers.level} · LIVE CONTROL`}</small></div>
         <div className="hud-row">
-          <Hud label="남은 시간" value={formatTime(game.remainingGameMs)} accent />
-          <Hud label="대기 작업" value={`${game.waitingJobs.length} / ${queueLimit}`} tone={queueTone} />
-          <Hud label="다음 작업" value={`${(game.nextJobInMs / 1000).toFixed(1)}초`} pulse={game.nextJobInMs <= 1_000} />
-          <Hud label="CPU 온도" value={`${Math.round(game.temperature)}°C`} tone={game.temperature >= 85 ? "danger" : "stable"} />
-          <Hud label="점수" value={game.score.toLocaleString()} />
+          <Hud label={tg.hudTime} value={formatTime(game.remainingGameMs)} accent />
+          <Hud label={tg.hudWaiting} value={`${game.waitingJobs.length} / ${queueLimit}`} tone={queueTone} />
+          <Hud label={tg.hudNext} value={tg.nextSec((game.nextJobInMs / 1000).toFixed(1))} pulse={game.nextJobInMs <= 1_000} />
+          <Hud label={tg.hudTemp} value={`${Math.round(game.temperature)}°C`} tone={game.temperature >= 85 ? "danger" : "stable"} />
+          <Hud label={tg.hudScore} value={game.score.toLocaleString()} />
         </div>
-        <button className="icon-button" onClick={() => setGame(togglePause)} aria-label={game.status === "paused" ? "계속하기" : "일시정지"}>{game.status === "paused" ? <Play /> : <Pause />}</button>
+        <button className="icon-button" onClick={() => setGame(togglePause)} aria-label={game.status === "paused" ? tg.resumeAria : tg.pauseAria}>
+          {game.status === "paused" ? <Play /> : <Pause />}
+        </button>
       </header>
 
       <div className={`stage-strip ${game.activeEvent ? "event" : ""}`}>
         <span><small>PLAYER LEVEL</small><strong>Lv.{game.modifiers.level}</strong></span>
-        <span><small>STAGE {stage.band}</small><strong>{stage.specialName ?? stage.title}</strong></span>
-        <span><small>상태</small><strong>{game.activeEvent ? `${eventCopy[game.activeEvent]} ${Math.ceil(game.eventRemainingMs / 1000)}초` : "정상 작동 중"}</strong></span>
+        <span><small>STAGE {stage.band}</small><strong>{displaySpecialName ?? displayStageTitle}</strong></span>
+        <span>
+          <small>{tg.statusLabel}</small>
+          <strong>{game.activeEvent ? `${displayEventCopy(game.activeEvent)} ${Math.ceil(game.eventRemainingMs / 1000)}s` : tg.statusNormal}</strong>
+        </span>
       </div>
-      <div className="game-alert"><span className="status-dot" /> {game.activeEvent ? eventCopy[game.activeEvent] : isRush ? "작업이 몰려옵니다! 도착 간격이 빨라졌습니다." : game.message}</div>
+
+      <div className="game-alert">
+        <span className="status-dot" /> {game.activeEvent ? displayEventCopy(game.activeEvent) : isRush ? tg.statusRush : game.message}
+      </div>
 
       <div className="game-board">
         <section className="workers-panel">
-          <div className="section-heading"><div><p className="panel-code">PROCESSING CORES</p><h2>처리 칸</h2></div><span>{game.workers.filter((worker) => worker.job).length} / {game.workers.length} 사용 중</span></div>
+          <div className="section-heading">
+            <div><p className="panel-code">PROCESSING CORES</p><h2>{tg.slotsHeading}</h2></div>
+            <span>{tg.slotsCount(game.workers.filter((worker) => worker.job).length, game.workers.length)}</span>
+          </div>
           <div className="worker-grid">
             {game.workers.map((worker) => {
               const progress = worker.job ? 100 - (worker.job.remainingMs / worker.job.durationMs) * 100 : 0;
@@ -191,22 +198,96 @@ export function GameScreen({ gateway, player, onPlayerChange, onExit, demoMode =
               return (
                 <button key={worker.id} className={`worker-slot ${worker.job ? "active" : "empty"} ${selectedJobId && !worker.job && !disabledByEvent ? "ready" : ""} ${disabledByEvent ? "disabled-core" : ""}`} onClick={() => placeJob(worker.id)} disabled={Boolean(worker.job) || disabledByEvent}>
                   <span className="worker-index">CORE {String(worker.id + 1).padStart(2, "0")} <kbd>{displayKey(player.settings.keyBindings[workerActions[worker.id]])}</kbd></span>
-                  {disabledByEvent ? <><span className="empty-core">×</span><strong>장애 발생</strong><small>{Math.ceil(game.eventRemainingMs / 1000)}초 후 복구</small></> : worker.job ? <><span className="processing-ring" style={{ "--progress": `${progress * 3.6}deg` } as React.CSSProperties}><span>{Math.round(progress)}%</span></span><strong>{worker.job.name}</strong><small>{(worker.job.remainingMs / 1000).toFixed(1)}초 남음</small><div className="progress-track"><i style={{ width: `${progress}%` }} /></div></> : <><span className="empty-core">+</span><strong>{selectedJobId ? "여기에 배치" : "빈 처리 칸"}</strong><small>{selectedJobId ? "클릭해서 작업 시작" : "작업을 먼저 선택하세요"}</small></>}
+                  {disabledByEvent ? (
+                    <><span className="empty-core">×</span><strong>{tg.slotFailure}</strong><small>{tg.slotRecover(Math.ceil(game.eventRemainingMs / 1000))}</small></>
+                  ) : worker.job ? (
+                    <><span className="processing-ring" style={{ "--progress": `${progress * 3.6}deg` } as React.CSSProperties}><span>{Math.round(progress)}%</span></span><strong>{worker.job.name}</strong><small>{tg.slotTimeLeft((worker.job.remainingMs / 1000).toFixed(1))}</small><div className="progress-track"><i style={{ width: `${progress}%` }} /></div></>
+                  ) : (
+                    <><span className="empty-core">+</span><strong>{selectedJobId ? tg.slotAssignHere : tg.slotEmpty}</strong><small>{selectedJobId ? tg.slotClickHint : tg.slotSelectFirst}</small></>
+                  )}
                 </button>
               );
             })}
           </div>
-
         </section>
       </div>
 
       <GameDock game={game} player={dockPlayer} selectedJobId={selectedJobId} collapsed={dockCollapsed} onSelectJob={setSelectedJobId} onToggle={() => setDockCollapsed((current) => !current)} onCooling={useCooling} onSkill={useSkill} />
 
-      {skillEffect && <div key={skillEffect.key} className={`skill-effect skill-effect-${skillEffect.id}`} aria-live="polite"><div className="skill-effect-ring" /><div className="skill-effect-scan" /><strong>{skillEffect.label}</strong><small>SKILL ACTIVATED</small></div>}
-      {game.status === "paused" && !showExitConfirm && <div className="game-overlay"><div className="result-card panel pause-card"><p className="eyebrow">SYSTEM PAUSED</p><h2>잠시 멈춤</h2><p>타이머와 모든 작업이 멈췄습니다.</p><div className="pause-audio"><AudioControl icon={<Music />} label="BGM" enabled={player.settings.bgmEnabled} volume={player.settings.bgmVolume} onToggle={() => updateAudioSettings({ bgmEnabled: !player.settings.bgmEnabled })} onVolume={(bgmVolume) => updateAudioSettings({ bgmVolume })} /><AudioControl icon={player.settings.soundEnabled ? <Volume2 /> : <VolumeX />} label="효과음" enabled={player.settings.soundEnabled} volume={player.settings.soundVolume} onToggle={() => updateAudioSettings({ soundEnabled: !player.settings.soundEnabled })} onVolume={(soundVolume) => updateAudioSettings({ soundVolume })} /></div><div className="pause-actions"><button className="primary-button" onClick={() => { lastTick.current = performance.now(); setGame(togglePause); }}><Play size={18} /> 계속하기</button><button className="danger-button" onClick={() => setShowExitConfirm(true)}>게임 종료</button></div></div></div>}
-      {showHelp && <div className="game-overlay"><div className="result-card panel key-help"><p className="eyebrow">KEYBOARD CONTROL</p><h2>키보드 도움말</h2><div className="help-grid"><span>작업 선택</span><strong>{jobActions.slice(0, 9).map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong><span>처리 칸</span><strong>{workerActions.map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong><span>냉각</span><strong>{displayKey(player.settings.keyBindings.cooling)}</strong><span>하단 작업 바</span><strong>{displayKey(player.settings.keyBindings.dock)}</strong><span>일시정지</span><strong>{displayKey(player.settings.keyBindings.pause)}</strong><span>소리</span><strong>{displayKey(player.settings.keyBindings.mute)}</strong></div><button className="primary-button" onClick={() => setShowHelp(false)}>확인</button></div></div>}
-      {showExitConfirm && <div className="game-overlay"><div className="result-card panel exit-confirm"><p className="eyebrow">LEAVE GAME?</p><h2>정말 플레이를 멈출까요?</h2><p>현재 게임의 점수와 진행 상황은 저장되지 않습니다.</p><div className="result-actions"><button className="secondary-button" onClick={cancelExit}>일시정지 메뉴로</button><button className="danger-button" onClick={onExit}>게임 나가기</button></div></div></div>}
-      {(game.status === "won" || game.status === "lost") && <div className="game-overlay"><div className={`result-card panel ${game.status}`}><p className="eyebrow">{game.status === "won" ? "SYSTEM SURVIVED" : "CPU OVERLOAD"}</p><h2>{game.status === "won" ? `${demoMode ? "2분 데모" : "5분 생존"} 성공!` : "작업이 너무 많이 밀렸습니다"}</h2><div className="result-score"><small>이번 점수</small><strong>{game.score.toLocaleString()}</strong></div><p>완료한 작업 {game.completedJobs}개 · {persistResults ? `획득 코인 ${calculateEarnedCoins(game.score, game.status === "won").toLocaleString()}개` : "체험 기록은 계정에 반영되지 않습니다"}</p><ResultFeedback game={game} /><div className="result-actions"><button className="secondary-button" onClick={onExit}>메인 메뉴</button><button className="primary-button" onClick={restart}><RotateCcw size={18} /> 다시 하기</button></div></div></div>}
+      {skillEffect && (
+        <div key={skillEffect.key} className={`skill-effect skill-effect-${skillEffect.id}`} aria-live="polite">
+          <div className="skill-effect-ring" /><div className="skill-effect-scan" />
+          <strong>{skillEffect.label}</strong><small>{tg.skillActivated}</small>
+        </div>
+      )}
+
+      {game.status === "paused" && !showExitConfirm && (
+        <div className="game-overlay">
+          <div className="result-card panel pause-card">
+            <p className="eyebrow">SYSTEM PAUSED</p>
+            <h2>{tg.pauseTitle}</h2>
+            <p>{tg.pauseBody}</p>
+            <div className="pause-audio">
+              <AudioControl icon={<Music />} label={tg.bgm} enabled={player.settings.bgmEnabled} volume={player.settings.bgmVolume} onLabel={tg.on} offLabel={tg.off} onToggle={() => updateAudioSettings({ bgmEnabled: !player.settings.bgmEnabled })} onVolume={(bgmVolume) => updateAudioSettings({ bgmVolume })} />
+              <AudioControl icon={player.settings.soundEnabled ? <Volume2 /> : <VolumeX />} label={tg.sfx} enabled={player.settings.soundEnabled} volume={player.settings.soundVolume} onLabel={tg.on} offLabel={tg.off} onToggle={() => updateAudioSettings({ soundEnabled: !player.settings.soundEnabled })} onVolume={(soundVolume) => updateAudioSettings({ soundVolume })} />
+            </div>
+            <div className="pause-actions">
+              <button className="primary-button" onClick={() => { lastTick.current = performance.now(); setGame(togglePause); }}><Play size={18} /> {tg.resume}</button>
+              <button className="danger-button" onClick={() => setShowExitConfirm(true)}>{tg.endGame}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showHelp && (
+        <div className="game-overlay">
+          <div className="result-card panel key-help">
+            <p className="eyebrow">KEYBOARD CONTROL</p>
+            <h2>{tg.helpTitle}</h2>
+            <div className="help-grid">
+              <span>{tg.helpSelectTask}</span><strong>{jobActions.slice(0, 9).map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong>
+              <span>{tg.helpSlot}</span><strong>{workerActions.map((action) => displayKey(player.settings.keyBindings[action])).join(" · ")}</strong>
+              <span>{tg.helpCooling}</span><strong>{displayKey(player.settings.keyBindings.cooling)}</strong>
+              <span>{tg.helpTaskBar}</span><strong>{displayKey(player.settings.keyBindings.dock)}</strong>
+              <span>{tg.helpPause}</span><strong>{displayKey(player.settings.keyBindings.pause)}</strong>
+              <span>{tg.helpSound}</span><strong>{displayKey(player.settings.keyBindings.mute)}</strong>
+            </div>
+            <button className="primary-button" onClick={() => setShowHelp(false)}>{tg.helpOk}</button>
+          </div>
+        </div>
+      )}
+
+      {showExitConfirm && (
+        <div className="game-overlay">
+          <div className="result-card panel exit-confirm">
+            <p className="eyebrow">LEAVE GAME?</p>
+            <h2>{tg.confirmTitle}</h2>
+            <p>{tg.confirmBody}</p>
+            <div className="result-actions">
+              <button className="secondary-button" onClick={() => setShowExitConfirm(false)}>{tg.backToPause}</button>
+              <button className="danger-button" onClick={onExit}>{tg.leaveGame}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {(game.status === "won" || game.status === "lost") && (
+        <div className="game-overlay">
+          <div className={`result-card panel ${game.status}`}>
+            <p className="eyebrow">{game.status === "won" ? "SYSTEM SURVIVED" : "CPU OVERLOAD"}</p>
+            <h2>{game.status === "won" ? (demoMode ? tg.wonTitleDemo : tg.wonTitle) : tg.lostTitle}</h2>
+            <div className="result-score"><small>{tg.thisScore}</small><strong>{game.score.toLocaleString()}</strong></div>
+            <p>
+              {tg.completedJobs(game.completedJobs)} · {persistResults ? tg.earnedCoins(calculateEarnedCoins(game.score, game.status === "won")) : tg.demoNoSave}
+            </p>
+            <ResultFeedback game={game} />
+            <div className="result-actions">
+              <button className="secondary-button" onClick={onExit}>{tg.mainMenu}</button>
+              <button className="primary-button" onClick={restart}><RotateCcw size={18} /> {tg.playAgain}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
@@ -215,19 +296,27 @@ function Hud({ label, value, accent, tone, pulse }: { label: string; value: stri
   return <div className={`hud ${accent ? "accent" : ""} ${tone ?? ""} ${pulse ? "pulse" : ""}`}><small>{label}</small><strong>{value}</strong></div>;
 }
 
-function AudioControl({ icon, label, enabled, volume, onToggle, onVolume }: { icon: React.ReactNode; label: string; enabled: boolean; volume: number; onToggle: () => void; onVolume: (volume: number) => void }) {
-  return <div className="pause-audio-row"><button className={`audio-toggle ${enabled ? "on" : ""}`} onClick={onToggle}>{icon}<span>{label}</span><strong>{enabled ? "켜짐" : "꺼짐"}</strong></button><input aria-label={`${label} 음량`} type="range" min="0" max="100" value={volume} disabled={!enabled} onChange={(event) => onVolume(Number(event.target.value))} /><em>{volume}%</em></div>;
+function AudioControl({ icon, label, enabled, volume, onLabel, offLabel, onToggle, onVolume }: { icon: React.ReactNode; label: string; enabled: boolean; volume: number; onLabel: string; offLabel: string; onToggle: () => void; onVolume: (volume: number) => void }) {
+  return (
+    <div className="pause-audio-row">
+      <button className={`audio-toggle ${enabled ? "on" : ""}`} onClick={onToggle}>{icon}<span>{label}</span><strong>{enabled ? onLabel : offLabel}</strong></button>
+      <input aria-label={`${label} 음량`} type="range" min="0" max="100" value={volume} disabled={!enabled} onChange={(event) => onVolume(Number(event.target.value))} />
+      <em>{volume}%</em>
+    </div>
+  );
 }
 
 function ResultFeedback({ game }: { game: GameState }) {
+  const { t } = useLang();
+  const tg = t.game;
   const queueFailure = game.status === "lost";
   const heatWasHigh = game.maxTemperature >= 90;
   const bonusRate = game.completedJobs > 0 ? game.bonusJobs / game.completedJobs : 0;
-  const title = queueFailure ? "대기열 관리가 필요합니다" : heatWasHigh ? "아슬아슬한 생존이었습니다" : "안정적인 CPU 운영입니다";
+  const title = queueFailure ? tg.feedbackQueue : heatWasHigh ? tg.feedbackCloseCall : tg.feedbackStable;
   const tips = [
-    queueFailure ? "짧은 작업으로 CORE를 빠르게 비우고, 대기 작업이 15개를 넘기 전에 정리 스킬을 사용하세요." : "대기 작업을 한계 아래로 유지했습니다.",
-    heatWasHigh ? "온도가 85°C에 닿기 전에 냉각을 사용하고 CORE 하나를 잠시 비워두세요." : "과열 관리가 안정적이었습니다.",
-    bonusRate < .35 ? "보너스 시간이 남은 중요 작업을 조금 더 먼저 배치하면 점수가 크게 오릅니다." : "보너스 작업 선택이 좋았습니다.",
+    queueFailure ? tg.feedbackQueueTip : tg.feedbackQueueOk,
+    heatWasHigh ? tg.feedbackHeatTip : tg.feedbackHeatOk,
+    bonusRate < .35 ? tg.feedbackBonusTip : tg.feedbackBonusOk,
   ];
   return <div className="result-feedback"><strong>{title}</strong>{tips.map((tip) => <p key={tip}>• {tip}</p>)}</div>;
 }

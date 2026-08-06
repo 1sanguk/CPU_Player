@@ -25,7 +25,7 @@ supabase/.temp/
 *.sql
 
 # Local agent instructions
-AGENTS.md
+AGENTS*
 
 # Logs and temporary files
 *.log
