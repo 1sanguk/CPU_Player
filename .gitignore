@@ -48,3 +48,6 @@ Thumbs.db
 .eslintcache
 .vite/
 .vitest/
+
+# Zip files
+*.zip
